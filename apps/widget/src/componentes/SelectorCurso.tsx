@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { api } from '@/lib/zoho'
+import { api, AVISO, ErrorApi } from '@/lib/zoho'
 import type { Categoria, Curso } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +31,7 @@ export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
   useEffect(() => {
     Promise.all([api<Curso[]>('GET', '/api/cursos'), api<Categoria[]>('GET', '/api/categorias')])
       .then(([c, cat]) => {
-        if (!Array.isArray(c)) throw new Error(`respuesta inesperada de la API: ${JSON.stringify(c).slice(0, 200)}`)
+        if (!Array.isArray(c)) throw new ErrorApi(AVISO.generico, 0, { cursos: c })
         setCursos(c)
         setCategorias(Array.isArray(cat) ? cat : [])
       })
@@ -51,7 +51,7 @@ export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
   if (error)
     return (
       <Alert variant="destructive">
-        <AlertTitle>No se pudieron cargar los cursos de Moodle</AlertTitle>
+        <AlertTitle>No se pueden mostrar los cursos de Moodle</AlertTitle>
         <AlertDescription>{error}</AlertDescription>
       </Alert>
     )

@@ -16,11 +16,19 @@ export type Contexto = { modulo: Modulo; ids: string[]; usuario: string | null; 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 const CONEXION = import.meta.env.VITE_ZOHO_CONEXION || 'moodle_bridge'
 
+// Lo que ve quien usa Zoho. El detalle técnico va a la consola del navegador (F12), con la etiqueta [moodle-bridge].
+export const AVISO = {
+  sinServicio: 'El servicio de matrículas no está disponible en este momento. Inténtalo más tarde y, si sigue igual, avisa al equipo técnico.',
+  configuracion: 'La conexión entre Zoho y Moodle no está bien configurada. Avisa al equipo técnico.',
+  generico: 'No se ha podido completar la operación. Inténtalo de nuevo y, si sigue fallando, avisa al equipo técnico.',
+}
+
 export class ErrorApi extends Error {
   readonly estado: number
-  constructor(mensaje: string, estado: number) {
+  constructor(mensaje: string, estado: number, detalle?: unknown) {
     super(mensaje)
     this.estado = estado
+    if (detalle !== undefined) console.warn('[moodle-bridge]', mensaje, detalle)
   }
 }
 
@@ -70,12 +78,12 @@ function leerRespuesta(r: any): unknown {
 }
 
 const TIEMPO_API = 30_000
-const SIN_RESPUESTA = `La API del puente (${API_URL || 'local'}) no responde. Si aún no está desplegada, es lo esperado.`
 
 const mensajeDe = (e: unknown) =>
   e instanceof Error ? e.message : typeof e === 'string' ? e : (e as any)?.message ?? JSON.stringify(e)
 
 export async function api<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unknown): Promise<T> {
+  const destino = `${metodo} ${API_URL}${ruta}`
   let datos: unknown
   if (enZoho()) {
     let r: any
@@ -89,15 +97,14 @@ export async function api<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unkn
           headers: { 'Content-Type': 'application/json' },
         }),
         TIEMPO_API,
-        SIN_RESPUESTA,
+        `sin respuesta en ${TIEMPO_API / 1000} s`,
       )
     } catch (e) {
-      throw new ErrorApi(`La conexión «${CONEXION}» de Zoho falló: ${mensajeDe(e)}`, 0)
+      throw new ErrorApi(AVISO.sinServicio, 0, { destino, conexion: CONEXION, error: mensajeDe(e) })
     }
-    // Para la primera prueba en Zoho: la forma exacta de la respuesta de la conexión (F12 → Consola).
-    console.info('[moodle-bridge]', metodo, ruta, r)
-    if (typeof r?.code === 'string' && r.code !== 'SUCCESS')
-      throw new ErrorApi(`La conexión «${CONEXION}» de Zoho respondió ${r.code}: ${r.message ?? mensajeDe(r.details)}`, 0)
+    console.info('[moodle-bridge]', destino, r)
+    // La conexión de Zoho falló (sin conectar, clave mal…): es configuración, no del usuario.
+    if (typeof r?.code === 'string' && r.code !== 'SUCCESS') throw new ErrorApi(AVISO.configuracion, 0, { destino, conexion: CONEXION, respuesta: r })
     datos = leerRespuesta(r)
   } else {
     let r: Response
@@ -108,20 +115,24 @@ export async function api<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unkn
         body: cuerpo ? JSON.stringify(cuerpo) : undefined,
         signal: AbortSignal.timeout(TIEMPO_API),
       })
-    } catch {
-      throw new ErrorApi(SIN_RESPUESTA, 0)
+    } catch (e) {
+      throw new ErrorApi(AVISO.sinServicio, 0, { destino, error: mensajeDe(e) })
     }
     datos = await r.json().catch(() => null)
-    if (!r.ok && !(datos as any)?.statusCode) throw new ErrorApi(r.status >= 500 ? SIN_RESPUESTA : `Error ${r.status}`, r.status)
+    if (!r.ok && !(datos as any)?.statusCode) throw new ErrorApi(AVISO.sinServicio, r.status, { destino, estado: r.status })
   }
   // Errores de la API: { statusCode, message }
   const e = datos as { statusCode?: number; message?: string | string[] } | null
-  if (e && typeof e === 'object' && typeof e.statusCode === 'number' && e.statusCode >= 400)
-    throw new ErrorApi([e.message].flat().join('. ') || `Error ${e.statusCode}`, e.statusCode)
-  if (typeof datos === 'string' && /^\s*</.test(datos))
-    throw new ErrorApi(`${API_URL || 'La URL'} responde con una página web, no con la API del puente: aún no está desplegada ahí.`, 0)
+  if (e && typeof e === 'object' && typeof e.statusCode === 'number' && e.statusCode >= 400) {
+    const detalle = { destino, respuesta: e }
+    if (e.statusCode === 401) throw new ErrorApi(AVISO.configuracion, 401, detalle)
+    // 404 y 409 los redacta la API para el usuario (p. ej. «El curso 12 no existe en Moodle…»).
+    if (e.statusCode === 404 || e.statusCode === 409) throw new ErrorApi([e.message].flat().join('. ') || AVISO.generico, e.statusCode, detalle)
+    throw new ErrorApi(e.statusCode >= 500 ? AVISO.sinServicio : AVISO.generico, e.statusCode, detalle)
+  }
+  // Una página web en lugar de la API (dominio sin desplegar, proxy…) o algo que no es JSON.
   if (datos === null || datos === undefined || typeof datos === 'string')
-    throw new ErrorApi(`Respuesta inesperada de la API: ${String(datos ?? 'vacía').slice(0, 200)}`, 0)
+    throw new ErrorApi(AVISO.sinServicio, 0, { destino, respuesta: String(datos ?? 'vacía').slice(0, 300) })
   return datos as T
 }
 

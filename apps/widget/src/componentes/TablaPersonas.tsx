@@ -2,6 +2,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { Persona } from '@/lib/tipos'
 import { EstadoBadge } from './estado'
 
+/**
+ * El error de cada persona, en palabras de usuario. Los que redacta la API para el usuario (sin email,
+ * usuario suspendido, email repetido…) se dejan tal cual; los técnicos se resumen y el original queda al pasar el ratón.
+ */
+function errorLegible(error: string) {
+  if (/^Zoho\b/.test(error)) return 'No se pudo leer la ficha en Zoho. Vuelve a intentarlo.'
+  if (/no responde|HTTP (5\d\d|429)/i.test(error)) return 'Moodle no respondía. Vuelve a intentarlo más tarde.'
+  if (/^(core|enrol)_\w+:/.test(error)) return 'Moodle no aceptó la matrícula. Avisa al equipo técnico.'
+  return error
+}
+
 export function TablaPersonas({ personas }: { personas: Persona[] }) {
   return (
     <Table>
@@ -25,7 +36,7 @@ export function TablaPersonas({ personas }: { personas: Persona[] }) {
               <EstadoBadge estado={p.estado} completado={p.completado} />
             </TableCell>
             <TableCell className="max-w-64 text-xs whitespace-normal text-muted-foreground">
-              {p.error ?? (p.estado === 'matriculado' ? (p.usuarioCreado ? 'Usuario nuevo: Moodle le envía la contraseña por email' : 'Ya tenía usuario en Moodle') : '')}
+              {p.error ? <span title={p.error}>{errorLegible(p.error)}</span> : (p.estado === 'matriculado' ? (p.usuarioCreado ? 'Usuario nuevo: Moodle le envía la contraseña por email' : 'Ya tenía usuario en Moodle') : '')}
             </TableCell>
           </TableRow>
         ))}

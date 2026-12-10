@@ -8,9 +8,15 @@ import { MatriculasActuales } from '@/componentes/MatriculasActuales'
 import { SelectorCurso } from '@/componentes/SelectorCurso'
 import { TablaPersonas } from '@/componentes/TablaPersonas'
 import type { Curso, Lote, MatriculaPersona, Solicitud } from '@/lib/tipos'
-import { api, cerrar, iniciar, type Contexto } from '@/lib/zoho'
+import { api, AVISO, cerrar, ErrorApi, iniciar, type Contexto } from '@/lib/zoho'
 
 const NOMBRE_MODULO = { Contacts: 'Personas', Leads: 'Leads' } as const
+// Solo mensajes pensados para el usuario; lo inesperado se resume y su detalle va a la consola.
+const legible = (e: unknown) => {
+  if (e instanceof ErrorApi) return e.message
+  console.warn('[moodle-bridge]', e)
+  return AVISO.generico
+}
 const personas = (n: number) => (n === 1 ? '1 persona' : `${n} personas`)
 
 export default function App() {
@@ -25,7 +31,10 @@ export default function App() {
   useEffect(() => {
     iniciar()
       .then(setCtx)
-      .catch((e: Error) => setError(`No se pudo conectar con Zoho: ${e.message}`))
+      .catch((e: unknown) => {
+        console.warn('[moodle-bridge] Zoho no inició el widget', e)
+        setError('No se ha podido abrir desde Zoho. Cierra esta ventana y vuelve a pulsar el botón «Matricular en Moodle».')
+      })
   }, [])
 
   // Una sola persona (botón de la ficha): sus matrículas actuales.
@@ -48,7 +57,7 @@ export default function App() {
         setLote(l)
         if (!l.terminado) setTimeout(consultar, 2000)
       } catch (e) {
-        if (activo) setError((e as Error).message)
+        if (activo) setError(`${legible(e)} Las matrículas siguen procesándose aunque no se vea su progreso.`)
       }
     }
     void consultar()
@@ -71,7 +80,7 @@ export default function App() {
         }),
       )
     } catch (e) {
-      setError((e as Error).message)
+      setError(legible(e))
     } finally {
       setEnviando(false)
     }
