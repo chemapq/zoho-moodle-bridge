@@ -118,6 +118,8 @@ export async function api<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unkn
   const e = datos as { statusCode?: number; message?: string | string[] } | null
   if (e && typeof e === 'object' && typeof e.statusCode === 'number' && e.statusCode >= 400)
     throw new ErrorApi([e.message].flat().join('. ') || `Error ${e.statusCode}`, e.statusCode)
+  if (typeof datos === 'string' && /^\s*</.test(datos))
+    throw new ErrorApi(`${API_URL || 'La URL'} responde con una página web, no con la API del puente: aún no está desplegada ahí.`, 0)
   if (datos === null || datos === undefined || typeof datos === 'string')
     throw new ErrorApi(`Respuesta inesperada de la API: ${String(datos ?? 'vacía').slice(0, 200)}`, 0)
   return datos as T
