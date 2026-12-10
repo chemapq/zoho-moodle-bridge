@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -30,8 +31,9 @@ export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
   useEffect(() => {
     Promise.all([api<Curso[]>('GET', '/api/cursos'), api<Categoria[]>('GET', '/api/categorias')])
       .then(([c, cat]) => {
+        if (!Array.isArray(c)) throw new Error(`respuesta inesperada de la API: ${JSON.stringify(c).slice(0, 200)}`)
         setCursos(c)
-        setCategorias(cat)
+        setCategorias(Array.isArray(cat) ? cat : [])
       })
       .catch((e: Error) => setError(e.message))
   }, [])
@@ -46,7 +48,13 @@ export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
     })
   }, [cursos, texto, categoria])
 
-  if (error) return <p className="text-sm text-destructive">No se pudieron cargar los cursos: {error}</p>
+  if (error)
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>No se pudieron cargar los cursos de Moodle</AlertTitle>
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">

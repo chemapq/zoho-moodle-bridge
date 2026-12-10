@@ -42,6 +42,12 @@ export async function iniciar(): Promise<Contexto> {
   const datos = await conLimite(carga, 10_000, 'Zoho no ha enviado los registros seleccionados. Ábrelo desde el botón «Matricular en Moodle».')
   const ids = ([] as unknown[]).concat(datos?.EntityId ?? []).map(String)
   const modulo: Modulo = datos?.Entity === 'Leads' ? 'Leads' : 'Contacts'
+  // La ventana emergente de Zoho es pequeña por defecto: se agranda para la lista de cursos.
+  try {
+    await Z.CRM.UI.Resize({ width: '860', height: '640' })
+  } catch {
+    /* si Zoho no deja cambiar el tamaño, se queda el suyo */
+  }
   let usuario: string | null = null
   try {
     const u = await Z.CRM.CONFIG.getCurrentUser()
@@ -63,30 +69,57 @@ function leerRespuesta(r: any): unknown {
   }
 }
 
+const TIEMPO_API = 30_000
+const SIN_RESPUESTA = `La API del puente (${API_URL || 'local'}) no responde. Si aún no está desplegada, es lo esperado.`
+
+const mensajeDe = (e: unknown) =>
+  e instanceof Error ? e.message : typeof e === 'string' ? e : (e as any)?.message ?? JSON.stringify(e)
+
 export async function api<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unknown): Promise<T> {
   let datos: unknown
   if (enZoho()) {
-    const r = await window.ZOHO.CRM.CONNECTION.invoke(CONEXION, {
-      url: `${API_URL}${ruta}`,
-      method: metodo,
-      param_type: cuerpo ? 2 : 1,
-      parameters: cuerpo ?? {},
-      headers: { 'Content-Type': 'application/json' },
-    })
+    let r: any
+    try {
+      r = await conLimite(
+        window.ZOHO.CRM.CONNECTION.invoke(CONEXION, {
+          url: `${API_URL}${ruta}`,
+          method: metodo,
+          param_type: cuerpo ? 2 : 1,
+          parameters: cuerpo ?? {},
+          headers: { 'Content-Type': 'application/json' },
+        }),
+        TIEMPO_API,
+        SIN_RESPUESTA,
+      )
+    } catch (e) {
+      throw new ErrorApi(`La conexión «${CONEXION}» de Zoho falló: ${mensajeDe(e)}`, 0)
+    }
+    // Para la primera prueba en Zoho: la forma exacta de la respuesta de la conexión (F12 → Consola).
+    console.info('[moodle-bridge]', metodo, ruta, r)
+    if (typeof r?.code === 'string' && r.code !== 'SUCCESS')
+      throw new ErrorApi(`La conexión «${CONEXION}» de Zoho respondió ${r.code}: ${r.message ?? mensajeDe(r.details)}`, 0)
     datos = leerRespuesta(r)
   } else {
-    const r = await fetch(ruta, {
-      method: metodo,
-      headers: cuerpo ? { 'Content-Type': 'application/json' } : {},
-      body: cuerpo ? JSON.stringify(cuerpo) : undefined,
-    })
+    let r: Response
+    try {
+      r = await fetch(ruta, {
+        method: metodo,
+        headers: cuerpo ? { 'Content-Type': 'application/json' } : {},
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+        signal: AbortSignal.timeout(TIEMPO_API),
+      })
+    } catch {
+      throw new ErrorApi(SIN_RESPUESTA, 0)
+    }
     datos = await r.json().catch(() => null)
-    if (!r.ok && !(datos as any)?.statusCode) throw new ErrorApi(`Error ${r.status}`, r.status)
+    if (!r.ok && !(datos as any)?.statusCode) throw new ErrorApi(r.status >= 500 ? SIN_RESPUESTA : `Error ${r.status}`, r.status)
   }
   // Errores de la API: { statusCode, message }
   const e = datos as { statusCode?: number; message?: string | string[] } | null
   if (e && typeof e === 'object' && typeof e.statusCode === 'number' && e.statusCode >= 400)
     throw new ErrorApi([e.message].flat().join('. ') || `Error ${e.statusCode}`, e.statusCode)
+  if (datos === null || datos === undefined || typeof datos === 'string')
+    throw new ErrorApi(`Respuesta inesperada de la API: ${String(datos ?? 'vacía').slice(0, 200)}`, 0)
   return datos as T
 }
 

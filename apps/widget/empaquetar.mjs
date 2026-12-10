@@ -1,5 +1,5 @@
 // Empaqueta el widget para subirlo a Zoho CRM (hosting de Zoho): dist/widget-zoho.zip
-// con plugin-manifest.json y la web en app/. En Zoho, «Página de índice»: /app/index.html
+// con plugin-manifest.json y la web en app/. En Zoho, «Página de índice»: /index.html (relativa a app/)
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { zipSync } from 'fflate'

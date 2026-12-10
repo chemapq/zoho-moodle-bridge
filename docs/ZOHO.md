@@ -53,12 +53,15 @@ Si Zoho pide autorizar el dominio de la API, añádelo en *Seguridad → Dominio
 
 ## 5. Widget
 
+La URL de la API está en `apps/widget/.env.production` (ahora `https://entorno-qa-5.awakelab.world`).
+Si cambia el dominio: se edita ahí, se vuelve a empaquetar y se sube el zip nuevo al mismo widget.
+
 ```powershell
-$env:VITE_API_URL="https://<dominio de la API>"; npm run empaquetar -w @zmb/widget
+npm run empaquetar -w @zmb/widget
 ```
 
 *Espacio para desarrolladores → Widgets → Crear*: nombre «Matricular en Moodle», tipo **Botón**,
-alojamiento **Zoho**, subir `apps/widget/dist/widget-zoho.zip`, página de índice **`/app/index.html`**.
+alojamiento **Zoho**, subir `apps/widget/dist/widget-zoho.zip`, página de índice **`/index.html`** (Zoho la busca dentro de la carpeta `app/` del zip).
 
 ## 6. Botones
 
