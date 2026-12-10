@@ -1,0 +1,80 @@
+# Configurar Zoho CRM
+
+Orden: sandbox → credenciales → módulo → conexión → widget → botones → probar → desplegar a producción.
+
+## 1. Sandbox
+
+*Configuración → Administración de datos → Sandbox → Nuevo sandbox* (si la edición de Carlos V lo incluye).
+Copia la configuración de producción (módulos, campos, diseños, funciones); los datos, según el tipo de sandbox.
+En **Usuarios** del sandbox, solo tu usuario. Se entra desde el selector de entorno o en `crmsandbox.zoho.eu`.
+
+Crea allí algunas Personas de prueba **con emails tuyos**: al matricular, Moodle les envía la contraseña.
+
+## 2. Credenciales de la API (app del puente)
+
+La app usa un *Self Client* (API Console, `api-console.zoho.eu`) con refresh token, como carlosv-education.
+Ámbitos: `ZohoCRM.modules.ALL,ZohoCRM.settings.modules.READ,ZohoCRM.settings.fields.READ`.
+Con el sandbox: `ZOHO_API_URL=https://sandbox.zohoapis.eu` (mismo cliente; tu usuario debe tener acceso al sandbox).
+Para probar sin escribir nada: `ZOHO_ESCRIBIR=false`.
+
+## 3. Módulo «Matrículas Moodle»
+
+*Configuración → Personalización → Módulos y campos → Nuevo módulo*: singular «Matrícula Moodle», plural «Matrículas Moodle».
+Los **nombres de API** deben quedar exactamente así (la app escribe en ellos; están en `apps/api/src/zoho/registro-matriculas.ts`):
+
+| Etiqueta | Tipo | Nombre de API |
+|---|---|---|
+| Curso (nombre del registro) | Texto | `Name` |
+| Persona | Búsqueda → Personas | `Persona` |
+| Lead | Búsqueda → Leads | `Lead` |
+| Curso Moodle ID | Número | `Curso_Moodle_ID` |
+| Usuario Moodle ID | Número | `Usuario_Moodle_ID` |
+| Email Moodle | Email | `Email_Moodle` |
+| Estado Moodle | Lista: Matriculado, Completado, Baja | `Estado_Moodle` |
+| Progreso | Porcentaje | `Progreso` |
+| Último acceso | Fecha/hora | `Ultimo_acceso` |
+| Fecha matrícula | Fecha | `Fecha_matricula` |
+
+Con la búsqueda a Personas, cada ficha muestra su lista relacionada «Matrículas Moodle».
+`ZOHO_MODULO_MATRICULAS=Matriculas_Moodle` (el nombre de API del módulo).
+
+> **Pendiente de decidir:** si estas matrículas deben ir en el módulo existente `Matr_culas` («Informe Matrículas»).
+> Solo cambia el mapeo de campos de `registro-matriculas.ts`.
+
+## 4. Conexión (la clave de la API, fuera del navegador)
+
+*Configuración → Espacio para desarrolladores → Conexiones → Crear conexión → Servicio personalizado*:
+
+- Servicio: «Moodle Bridge». Autenticación: **Clave de API**, parámetro `x-api-key`, en **Cabecera**.
+- Nombre de la conexión: «Moodle Bridge»; **nombre de enlace: `moodle_bridge`** (= `VITE_ZOHO_CONEXION`).
+- *Conectar* y pegar una de las claves de `API_KEYS`.
+
+Si Zoho pide autorizar el dominio de la API, añádelo en *Seguridad → Dominios de confianza*.
+
+## 5. Widget
+
+```powershell
+$env:VITE_API_URL="https://<dominio de la API>"; npm run empaquetar -w @zmb/widget
+```
+
+*Espacio para desarrolladores → Widgets → Crear*: nombre «Matricular en Moodle», tipo **Botón**,
+alojamiento **Zoho**, subir `apps/widget/dist/widget-zoho.zip`, página de índice **`/app/index.html`**.
+
+## 6. Botones
+
+*Módulos y campos → Personas → Botones → Crear botón* (y lo mismo en Leads):
+
+- «Matricular en Moodle» · posición **Página de detalles** · acción **Abrir un widget** → el del paso 5.
+- «Matricular en Moodle» · posición **Vista de lista / acción masiva** · misma acción (recibe los seleccionados, hasta 200).
+- Perfiles: solo los que deban matricular.
+
+## 7. Probar en el sandbox
+
+Una Persona → botón en la ficha → elegir un curso → «Matricular». Comprobar en Moodle el usuario y la matrícula,
+y en Zoho el registro en «Matrículas Moodle». Luego varias desde la lista. `POST /api/sincronizar` fuerza la vuelta.
+
+## 8. Paso a producción
+
+1. Sandbox → **Desplegar cambios**: módulo, campos, widget y botones.
+2. En producción, crear de nuevo la **conexión** y conectarla con la clave (las credenciales no se despliegan).
+3. En la app: `ZOHO_API_URL=https://www.zohoapis.eu`, `MOODLE_URL`/`MOODLE_TOKEN` del Moodle real, y reiniciar.

@@ -1,0 +1,154 @@
+import { NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { vi } from 'vitest';
+import { baseDePrueba } from '../../test/base-de-prueba.js';
+import { CursosService } from '../cursos/cursos.service.js';
+import { MoodleError } from '../moodle/moodle.client.js';
+import { SyncService } from '../sync/sync.service.js';
+import { RegistroMatriculas } from '../zoho/registro-matriculas.js';
+import { MatriculasService } from './matriculas.service.js';
+
+const ENV: Record<string, unknown> = { MOODLE_ROL_ESTUDIANTE: 5, MOODLE_AUTH: 'manual', MOODLE_CATEGORIAS: [], ZOHO_MODULO_MATRICULAS: 'Matriculas_Moodle' };
+const config = { get: (k: string) => ENV[k] } as unknown as ConfigService<any, true>;
+const CURSO = { id: 42, fullname: 'Español B1', shortname: 'B1', categoryid: 3, categoryname: 'Idiomas', visible: 1, startdate: 0, enddate: 0 };
+const ANA = { id: '1000001', First_Name: 'Ana', Last_Name: 'Pérez', Email: ' Ana@Ejemplo.es ' };
+
+async function montar() {
+  const prisma = await baseDePrueba();
+  const moodle = {
+    cursos: vi.fn().mockResolvedValue([CURSO]),
+    curso: vi.fn().mockResolvedValue(CURSO),
+    categorias: vi.fn().mockResolvedValue([]),
+    buscarUsuario: vi.fn().mockResolvedValue(null),
+    crearUsuario: vi.fn().mockResolvedValue(77),
+    matricular: vi.fn().mockResolvedValue(undefined),
+    cursosDeUsuario: vi.fn().mockResolvedValue([]),
+  };
+  const zoho = {
+    escribir: true,
+    registros: vi.fn().mockResolvedValue([ANA]),
+    crear: vi.fn().mockResolvedValue('5550001'),
+    actualizar: vi.fn().mockResolvedValue(undefined),
+    nota: vi.fn().mockResolvedValue(undefined),
+  };
+  const cursos = new CursosService(prisma as any, moodle as any, config);
+  await cursos.refrescar();
+  const registro = new RegistroMatriculas(zoho as any, config);
+  const servicio = new MatriculasService(prisma as any, cursos, moodle as any, zoho as any, registro, config);
+  const sync = new SyncService(prisma as any, moodle as any, zoho as any, registro);
+  const matricular = async (ids = [ANA.id]) => {
+    const r = await servicio.solicitar({ modulo: 'Contacts', ids, cursoId: 42, solicitante: 'yo' });
+    await servicio.esperar();
+    return { ...r, estado: await servicio.lote(r.lote) };
+  };
+  return { prisma, moodle, zoho, servicio, sync, matricular };
+}
+
+describe('MatriculasService', () => {
+  it('crea el usuario en Moodle, lo matricula como estudiante y lo registra en Zoho', async () => {
+    const { moodle, zoho, matricular } = await montar();
+    const { estado } = await matricular();
+
+    expect(moodle.buscarUsuario).toHaveBeenCalledWith('ana@ejemplo.es');
+    expect(moodle.crearUsuario).toHaveBeenCalledWith({ email: 'ana@ejemplo.es', nombre: 'Ana', apellidos: 'Pérez', auth: 'manual' });
+    expect(moodle.matricular).toHaveBeenCalledWith(77, 42, 5);
+    expect(zoho.crear).toHaveBeenCalledWith(
+      'Matriculas_Moodle',
+      expect.objectContaining({ Name: 'Español B1', Persona: { id: ANA.id }, Curso_Moodle_ID: 42, Usuario_Moodle_ID: 77, Estado_Moodle: 'Matriculado' }),
+    );
+    expect(estado.terminado).not.toBeNull();
+    expect(estado.resumen).toEqual({ pendientes: 0, matriculados: 1, errores: 0 });
+    expect(estado.personas[0]).toMatchObject({ nombre: 'Ana Pérez', email: 'ana@ejemplo.es', usuarioCreado: true, moodleUserId: 77 });
+  });
+
+  it('si el usuario ya existe en Moodle, solo lo matricula', async () => {
+    const { moodle, matricular } = await montar();
+    moodle.buscarUsuario.mockResolvedValue({ id: 12, username: 'ana' });
+    const { estado } = await matricular();
+    expect(moodle.crearUsuario).not.toHaveBeenCalled();
+    expect(moodle.matricular).toHaveBeenCalledWith(12, 42, 5);
+    expect(estado.personas[0].usuarioCreado).toBe(false);
+  });
+
+  it('repetir la petición no vuelve a matricular a quien ya lo está', async () => {
+    const { moodle, matricular } = await montar();
+    await matricular();
+    const segunda = await matricular();
+    expect(segunda.yaMatriculados).toBe(1);
+    expect(segunda.estado.terminado).not.toBeNull();
+    expect(moodle.matricular).toHaveBeenCalledTimes(1);
+  });
+
+  it('una ficha sin email es un error definitivo y no llega a Moodle', async () => {
+    const { moodle, zoho, matricular } = await montar();
+    zoho.registros.mockResolvedValue([{ ...ANA, Email: null }]);
+    const { estado } = await matricular();
+    expect(estado.resumen.errores).toBe(1);
+    expect(estado.personas[0].error).toMatch(/no tiene email/);
+    expect(moodle.buscarUsuario).not.toHaveBeenCalled();
+  });
+
+  it('un registro que no existe en Zoho es un error', async () => {
+    const { zoho, matricular } = await montar();
+    zoho.registros.mockResolvedValue([]);
+    const { estado } = await matricular(['2000002']);
+    expect(estado.personas[0]).toMatchObject({ estado: 'error', error: expect.stringMatching(/No existe el registro/) });
+  });
+
+  it('si Moodle no responde, vuelve a la cola y al tercer intento queda en error', async () => {
+    const { moodle, servicio, matricular } = await montar();
+    moodle.buscarUsuario.mockRejectedValue(new MoodleError('caído', 'red', true));
+    let { estado } = await matricular();
+    expect(estado.personas[0].estado).toBe('pendiente');
+    for (let i = 0; i < 2; i++) {
+      servicio.despertar();
+      await servicio.esperar();
+    }
+    estado = await servicio.lote(estado.lote);
+    expect(estado.personas[0]).toMatchObject({ estado: 'error', error: 'caído' });
+    expect(moodle.buscarUsuario).toHaveBeenCalledTimes(3);
+  });
+
+  it('si Zoho falla al registrar, la matrícula queda hecha y la sincronización lo reintenta', async () => {
+    const { prisma, zoho, sync, matricular } = await montar();
+    zoho.crear.mockRejectedValueOnce(new Error('Zoho 500'));
+    const { estado } = await matricular();
+    expect(estado.personas[0].estado).toBe('matriculado');
+    expect((await prisma.matricula.findFirstOrThrow()).sincronizado).toBeNull();
+
+    await sync.sincronizar();
+    expect(zoho.crear).toHaveBeenCalledTimes(2);
+    expect(await prisma.matricula.findFirstOrThrow()).toMatchObject({ zohoRegistroId: '5550001', estado: 'baja' });
+  });
+
+  it('un curso que no existe es un 404', async () => {
+    const { moodle, servicio } = await montar();
+    moodle.curso.mockResolvedValue(null);
+    await expect(servicio.solicitar({ modulo: 'Contacts', ids: [ANA.id], cursoId: 999 })).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('SyncService', () => {
+  it('lleva progreso, finalización y último acceso a Zoho solo cuando cambian', async () => {
+    const { moodle, zoho, sync, matricular } = await montar();
+    await matricular();
+    moodle.cursosDeUsuario.mockResolvedValue([{ id: 42, progress: 37.5, completed: false, lastaccess: 1_765_000_000 }]);
+
+    expect(await sync.sincronizar()).toMatchObject({ cambios: 1, enZoho: 1 });
+    expect(zoho.actualizar).toHaveBeenCalledWith(
+      'Matriculas_Moodle',
+      '5550001',
+      expect.objectContaining({ Progreso: 38, Estado_Moodle: 'Matriculado', Ultimo_acceso: '2025-12-06T05:46:40+00:00' }),
+    );
+    expect(await sync.sincronizar()).toMatchObject({ cambios: 0, enZoho: 0 });
+    expect(zoho.actualizar).toHaveBeenCalledTimes(1);
+  });
+
+  it('marca la baja cuando Moodle ya no lo tiene matriculado', async () => {
+    const { prisma, zoho, sync, matricular } = await montar();
+    await matricular();
+    await sync.sincronizar();
+    expect((await prisma.matricula.findFirstOrThrow()).estado).toBe('baja');
+    expect(zoho.actualizar).toHaveBeenCalledWith('Matriculas_Moodle', '5550001', expect.objectContaining({ Estado_Moodle: 'Baja' }));
+  });
+});

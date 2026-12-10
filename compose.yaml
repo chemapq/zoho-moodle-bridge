@@ -1,0 +1,25 @@
+# Puente Zoho CRM ↔ Moodle. Mismo esquema que carlosv-education en el servidor AWS:
+# secretos en ../.env (permisos 600), nunca aquí; Postgres de la instancia por la red boxes-db.
+# Variables: ver apps/api/.env.example. PUERTO lo fija el entorno.
+services:
+  api:
+    build: .
+    env_file:
+      - path: ../.env
+        required: true
+    ports:
+      - "127.0.0.1:${PUERTO:-8830}:3030"
+    networks: [default, boxes-db]
+    restart: unless-stopped
+    mem_limit: 384m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3030/health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  boxes-db:
+    external: true

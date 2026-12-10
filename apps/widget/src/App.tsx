@@ -1,0 +1,152 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { CheckCircle2, GraduationCap, Loader2 } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { MatriculasActuales } from '@/componentes/MatriculasActuales'
+import { SelectorCurso } from '@/componentes/SelectorCurso'
+import { TablaPersonas } from '@/componentes/TablaPersonas'
+import type { Curso, Lote, Solicitud } from '@/lib/tipos'
+import { api, cerrar, iniciar, type Contexto } from '@/lib/zoho'
+
+const NOMBRE_MODULO = { Contacts: 'Personas', Leads: 'Leads' } as const
+const personas = (n: number) => (n === 1 ? '1 persona' : `${n} personas`)
+
+export default function App() {
+  const [ctx, setCtx] = useState<Contexto | null>(null)
+  const [curso, setCurso] = useState<Curso | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const [solicitud, setSolicitud] = useState<Solicitud | null>(null)
+  const [lote, setLote] = useState<Lote | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    iniciar()
+      .then(setCtx)
+      .catch((e: Error) => setError(`No se pudo conectar con Zoho: ${e.message}`))
+  }, [])
+
+  // Mientras el lote no termine, se consulta cada 2 segundos.
+  useEffect(() => {
+    if (!solicitud) return
+    let activo = true
+    const consultar = async () => {
+      try {
+        const l = await api<Lote>('GET', `/api/lotes/${solicitud.lote}`)
+        if (!activo) return
+        setLote(l)
+        if (!l.terminado) setTimeout(consultar, 2000)
+      } catch (e) {
+        if (activo) setError((e as Error).message)
+      }
+    }
+    void consultar()
+    return () => {
+      activo = false
+    }
+  }, [solicitud])
+
+  async function matricular() {
+    if (!ctx || !curso) return
+    setEnviando(true)
+    setError(null)
+    try {
+      setSolicitud(
+        await api<Solicitud>('POST', '/api/matriculas', {
+          modulo: ctx.modulo,
+          ids: ctx.ids,
+          cursoId: curso.id,
+          ...(ctx.usuario ? { solicitante: ctx.usuario } : {}),
+        }),
+      )
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  if (!ctx)
+    return (
+      <Centro>
+        {error ? <p className="text-sm text-destructive">{error}</p> : <Loader2 className="size-5 animate-spin text-muted-foreground" />}
+      </Centro>
+    )
+
+  if (ctx.ids.length === 0)
+    return (
+      <Centro>
+        <p className="text-sm text-muted-foreground">Selecciona al menos una persona en la lista y vuelve a pulsar el botón.</p>
+      </Centro>
+    )
+
+  const total = solicitud?.total ?? ctx.ids.length
+  const hechos = lote ? lote.resumen.matriculados + lote.resumen.errores : 0
+
+  return (
+    <main className="flex h-screen flex-col gap-3 p-4">
+      <header className="flex items-center gap-2">
+        <GraduationCap className="size-5 text-primary" />
+        <h1 className="text-base font-semibold">Matricular en Moodle</h1>
+        <span className="ml-auto text-sm text-muted-foreground">
+          {personas(ctx.ids.length)} · {NOMBRE_MODULO[ctx.modulo]}
+        </span>
+      </header>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>No se pudo completar</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {!solicitud ? (
+        <>
+          {ctx.ids.length === 1 && <MatriculasActuales modulo={ctx.modulo} id={ctx.ids[0]} />}
+          <SelectorCurso elegido={curso} onElegir={setCurso} />
+          <footer className="flex items-center justify-end gap-2 border-t pt-3">
+            <p className="mr-auto truncate text-sm text-muted-foreground">{curso ? curso.nombre : 'Elige un curso'}</p>
+            <Button variant="outline" onClick={() => cerrar(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={!curso || enviando} onClick={matricular}>
+              {enviando && <Loader2 className="animate-spin" />}
+              Matricular {personas(ctx.ids.length)}
+            </Button>
+          </footer>
+        </>
+      ) : (
+        <>
+          <section className="space-y-2">
+            <p className="text-sm">
+              <span className="text-muted-foreground">Curso:</span> <span className="font-medium">{solicitud.curso.nombre}</span>
+            </p>
+            {lote?.terminado ? (
+              <p className="flex items-center gap-2 text-sm">
+                <CheckCircle2 className="size-4 text-primary" />
+                Terminado: {lote.resumen.matriculados} matriculadas, {lote.resumen.errores} con error
+                {solicitud.yaMatriculados > 0 && ` (${solicitud.yaMatriculados} ya lo estaban)`}.
+              </p>
+            ) : (
+              <>
+                <Progress value={total ? (hechos / total) * 100 : 0} />
+                <p className="text-xs text-muted-foreground">
+                  Procesando {hechos} de {total}… Puedes cerrar esta ventana: sigue en segundo plano.
+                </p>
+              </>
+            )}
+          </section>
+          <ScrollArea className="min-h-0 flex-1 rounded-lg border">{lote && <TablaPersonas personas={lote.personas} />}</ScrollArea>
+          <footer className="flex justify-end border-t pt-3">
+            <Button onClick={() => cerrar(true)}>Cerrar</Button>
+          </footer>
+        </>
+      )}
+    </main>
+  )
+}
+
+function Centro({ children }: { children: ReactNode }) {
+  return <main className="flex h-screen items-center justify-center p-6 text-center">{children}</main>
+}

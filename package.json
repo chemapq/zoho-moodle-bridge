@@ -1,0 +1,17 @@
+{
+  "name": "zoho-moodle-bridge",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run start:dev -w @zmb/api",
+    "build": "npm run build -w @zmb/api && npm run build -w @zmb/widget",
+    "test": "npm test -w @zmb/api",
+    "lint": "npm run lint -w @zmb/api"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.9.1": true
+  }
+}

@@ -1,0 +1,77 @@
+// Puente Zoho CRM ↔ Moodle: lo que la app necesita recordar.
+// Zoho y Moodle siguen siendo la fuente de verdad; aquí van la caché de cursos,
+// el registro de cada matrícula (para no repetir y para la sincronización de vuelta)
+// y los lotes de la matrícula masiva.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Copia de los cursos de Moodle que se ofrecen en Zoho. Se refresca sola cada pocos minutos.
+model Curso {
+  moodleId        Int       @id
+  nombre          String
+  nombreCorto     String
+  categoriaId     Int
+  categoriaNombre String?
+  visible         Boolean
+  inicio          DateTime?
+  fin             DateTime?
+  actualizado     DateTime  @updatedAt
+
+  @@index([categoriaId])
+}
+
+enum EstadoMatricula {
+  pendiente
+  en_curso
+  matriculado
+  error
+  baja        /// ya no aparece matriculado en Moodle
+}
+
+/// Un lote es una petición de matrícula desde Zoho: una persona (botón de la ficha) o varias (vista de lista).
+model Lote {
+  id            String      @id @default(uuid())
+  cursoMoodleId Int
+  cursoNombre   String
+  solicitante   String?     /// usuario de Zoho que pulsó el botón
+  creado        DateTime    @default(now())
+  terminado     DateTime?
+  matriculas    Matricula[]
+}
+
+/// Una persona de Zoho en un curso de Moodle. Única por (módulo, registro, curso): repetir no duplica.
+model Matricula {
+  id              String          @id @default(uuid())
+  zohoModulo      String          /// Contacts | Leads
+  zohoId          String
+  cursoMoodleId   Int
+  estado          EstadoMatricula @default(pendiente)
+  intentos        Int             @default(0)
+  error           String?
+  email           String?
+  nombre          String?
+  moodleUserId    Int?
+  usuarioCreado   Boolean         @default(false)
+  zohoRegistroId  String?         /// registro en el módulo de matrículas de Zoho
+  progreso        Float?
+  completado      Boolean         @default(false)
+  ultimoAcceso    DateTime?
+  sincronizado    DateTime?       /// última vez que se llevó el progreso a Zoho
+  loteId          String?
+  lote            Lote?           @relation(fields: [loteId], references: [id])
+  creada          DateTime        @default(now())
+  actualizada     DateTime        @updatedAt
+
+  @@unique([zohoModulo, zohoId, cursoMoodleId])
+  @@index([estado])
+  @@index([loteId])
+}
