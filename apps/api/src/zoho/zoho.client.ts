@@ -76,6 +76,25 @@ export class ZohoClient {
     return j as T;
   }
 
+  /** Datos de la organización: sirve para comprobar el token y si es el sandbox o producción. */
+  async organizacion(): Promise<{ nombre: string; tipo: string; dominio: string }> {
+    const j = await this.crm<{ org?: { company_name?: string; type?: string; domain_name?: string }[] }>('GET', 'org');
+    const o = j?.org?.[0] ?? {};
+    return { nombre: o.company_name ?? '', tipo: o.type ?? '', dominio: o.domain_name ?? '' };
+  }
+
+  /** ¿Existe el módulo (por su nombre de API)? */
+  async existeModulo(apiName: string): Promise<boolean> {
+    try {
+      // Si no existe, Zoho responde 204 sin cuerpo (o 400/404 según el caso).
+      const j = await this.crm<{ modules?: unknown[] }>('GET', `settings/modules/${encodeURIComponent(apiName)}`);
+      return (j?.modules?.length ?? 0) > 0;
+    } catch (e) {
+      if (e instanceof ZohoError && /: 40[04] /.test(e.message)) return false;
+      throw e;
+    }
+  }
+
   /** Registros por id (hasta 100 por llamada). */
   async registros(modulo: string, ids: string[], campos: string[]): Promise<RegistroZoho[]> {
     const salida: RegistroZoho[] = [];

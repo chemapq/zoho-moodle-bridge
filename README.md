@@ -47,6 +47,7 @@ Todas las rutas `/api/*` piden la cabecera `x-api-key`. Contrato completo en `/d
 | `GET /api/lotes/:id` | Estado del lote y de cada persona |
 | `GET /api/personas/:modulo/:id/matriculas` | Matrículas de una persona |
 | `POST /api/sincronizar` | Sincronización Moodle → Zoho ahora |
+| `GET /api/estado` | Diagnóstico: conexión real con Moodle (y sus 7 funciones), Zoho (sandbox o producción, módulo) y cursos ofrecidos |
 | `GET /health`, `GET /ready` | Salud (sin clave) |
 
 ## Desarrollo
@@ -76,4 +77,13 @@ Tests (Postgres en memoria con PGlite; Moodle y Zoho simulados): `npm test`.
   Al arrancar aplica las migraciones. Necesita HTTPS público: Zoho la llama desde sus servidores.
 - **Widget:** `VITE_API_URL=https://… npm run empaquetar -w @zmb/widget` → `apps/widget/dist/widget-zoho.zip`,
   que se sube en Zoho (ver `docs/ZOHO.md`).
+- **Comprobar el despliegue** (desde cualquier equipo con `apps/api/.env`, cuya primera clave de `API_KEYS` sea la del servidor):
+
+  ```powershell
+  npm run -s comprobar -w @zmb/api                   # la URL de apps/widget/.env.production
+  npm run -s comprobar -w @zmb/api -- https://otra-url
+  ```
+
+  Dice en una línea qué falla: no despliega / página web en lugar de la API, base de datos, clave, Moodle, Zoho o cursos.
+  Con todo en ✔ ya se puede probar el botón en Zoho.
 - Pruebas → producción: cambiar `MOODLE_URL`/`MOODLE_TOKEN` y `ZOHO_API_URL` (sandbox → www) con sus credenciales.

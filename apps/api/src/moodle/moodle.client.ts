@@ -83,6 +83,17 @@ export class MoodleClient {
     return datos as T;
   }
 
+  /** Funciones que tiene que tener el servicio externo de Moodle (docs/MOODLE.md). */
+  static readonly FUNCIONES = [
+    'core_webservice_get_site_info',
+    'core_course_get_courses_by_field',
+    'core_course_get_categories',
+    'core_user_get_users_by_field',
+    'core_user_create_users',
+    'enrol_manual_enrol_users',
+    'core_enrol_get_users_courses',
+  ] as const;
+
   async infoSitio() {
     return this.call<{ sitename: string; release: string; username: string; functions: { name: string }[] }>(
       'core_webservice_get_site_info',

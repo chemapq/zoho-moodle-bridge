@@ -73,6 +73,7 @@ alojamiento **Zoho**, subir `apps/widget/dist/widget-zoho.zip`, página de índi
 
 ## 7. Probar en el sandbox
 
+Antes, `npm run -s comprobar -w @zmb/api` tiene que salir todo en ✔ (ver README, Despliegue).
 Una Persona → botón en la ficha → elegir un curso → «Matricular». Comprobar en Moodle el usuario y la matrícula,
 y en Zoho el registro en «Matrículas Moodle». Luego varias desde la lista. `POST /api/sincronizar` fuerza la vuelta.
 
@@ -81,3 +82,4 @@ y en Zoho el registro en «Matrículas Moodle». Luego varias desde la lista. `P
 1. Sandbox → **Desplegar cambios**: módulo, campos, widget y botones.
 2. En producción, crear de nuevo la **conexión** y conectarla con la clave (las credenciales no se despliegan).
 3. En la app: `ZOHO_API_URL=https://www.zohoapis.eu`, `MOODLE_URL`/`MOODLE_TOKEN` del Moodle real, y reiniciar.
+   `npm run -s comprobar -w @zmb/api` confirma que Zoho es `production` y que el módulo existe allí.
