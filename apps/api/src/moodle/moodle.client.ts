@@ -37,6 +37,14 @@ export function aplanar(prefijo: string, valor: unknown, salida: URLSearchParams
   else salida.append(prefijo, typeof valor === 'boolean' ? (valor ? '1' : '0') : String(valor as string | number | bigint));
 }
 
+/**
+ * Nombre de usuario de Moodle a partir del email: Moodle solo admite minúsculas, números y . _ - @
+ * (el + de los alias, por ejemplo, no). Lo demás se cambia por un guion.
+ */
+export function usuarioMoodle(email: string) {
+  return email.trim().toLowerCase().replace(/[^a-z0-9._@-]/g, '-');
+}
+
 /** Cliente de los servicios web REST de Moodle (usuario técnico con token). */
 @Injectable()
 export class MoodleClient {
@@ -96,12 +104,12 @@ export class MoodleClient {
   }
 
   /**
-   * Busca por email y, si no aparece, por usuario (= email en los que crea esta app).
+   * Busca por email y, si no aparece, por nombre de usuario (el que esta app deriva del email).
    * Varias cuentas con el mismo email: error, porque no se puede saber cuál es.
    */
   async buscarUsuario(email: string): Promise<UsuarioMoodle | null> {
-    for (const field of ['email', 'username'] as const) {
-      const usuarios = (await this.call<UsuarioMoodle[]>('core_user_get_users_by_field', { field, values: [email] })) ?? [];
+    for (const [field, valor] of [['email', email], ['username', usuarioMoodle(email)]] as const) {
+      const usuarios = (await this.call<UsuarioMoodle[]>('core_user_get_users_by_field', { field, values: [valor] })) ?? [];
       if (usuarios.length > 1)
         throw new MoodleError(`Hay ${usuarios.length} usuarios de Moodle con el email ${email}: hay que unificarlos a mano`, 'email_duplicado');
       if (usuarios.length === 1) return usuarios[0];
@@ -112,7 +120,7 @@ export class MoodleClient {
   /** Crea el usuario; Moodle genera la contraseña y se la envía por email. */
   async crearUsuario(u: { email: string; nombre: string; apellidos: string; auth: string }): Promise<number> {
     const r = await this.call<{ id: number }[]>('core_user_create_users', {
-      users: [{ username: u.email, email: u.email, firstname: u.nombre, lastname: u.apellidos, auth: u.auth, createpassword: 1 }],
+      users: [{ username: usuarioMoodle(u.email), email: u.email, firstname: u.nombre, lastname: u.apellidos, auth: u.auth, createpassword: 1 }],
     });
     this.logger.log('Usuario creado en Moodle', { moodleUserId: r[0].id });
     return r[0].id;

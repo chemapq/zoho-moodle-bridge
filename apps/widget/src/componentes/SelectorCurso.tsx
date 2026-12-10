@@ -1,14 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { api } from '@/lib/zoho'
 import type { Categoria, Curso } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 
+// Sin tildes ni mayúsculas: «paginas» encuentra «Páginas».
+const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es')
+
 const fecha = (f: string | null) => (f ? new Date(f).toLocaleDateString('es-ES') : null)
 
-export function SelectorCurso({ elegido, onElegir }: { elegido: Curso | null; onElegir: (c: Curso) => void }) {
+type Props = {
+  elegido: Curso | null
+  onElegir: (c: Curso) => void
+  /** Cursos en los que la persona ya está matriculada: se ven, pero no se pueden elegir. */
+  yaMatriculado?: Set<number>
+}
+
+export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
   const [cursos, setCursos] = useState<Curso[] | null>(null)
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [texto, setTexto] = useState('')
@@ -26,12 +37,13 @@ export function SelectorCurso({ elegido, onElegir }: { elegido: Curso | null; on
   }, [])
 
   const visibles = useMemo(() => {
-    const q = texto.trim().toLocaleLowerCase('es')
-    return (cursos ?? []).filter(
-      (c) =>
-        (!categoria || String(c.categoriaId) === categoria) &&
-        (!q || c.nombre.toLocaleLowerCase('es').includes(q) || c.nombreCorto.toLocaleLowerCase('es').includes(q)),
-    )
+    // Cada palabra por separado y en cualquier orden: «a1 español 19» encuentra «A1 Español - 19.10.26».
+    const palabras = normalizar(texto).split(/\s+/).filter(Boolean)
+    return (cursos ?? []).filter((c) => {
+      if (categoria && String(c.categoriaId) !== categoria) return false
+      const donde = normalizar(`${c.nombre} ${c.nombreCorto} ${c.categoria ?? ''}`)
+      return palabras.every((p) => donde.includes(p))
+    })
   }, [cursos, texto, categoria])
 
   if (error) return <p className="text-sm text-destructive">No se pudieron cargar los cursos: {error}</p>
@@ -59,6 +71,7 @@ export function SelectorCurso({ elegido, onElegir }: { elegido: Curso | null; on
       </div>
       <p className="text-xs text-muted-foreground">{cursos ? `${visibles.length} de ${cursos.length} cursos` : 'Cargando cursos de Moodle…'}</p>
       <ScrollArea className="min-h-0 flex-1 rounded-lg border">
+        {cursos && visibles.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Ningún curso coincide con la búsqueda.</p>}
         <ul role="listbox" aria-label="Cursos de Moodle">
           {visibles.map((c) => (
             <li key={c.id}>
@@ -66,13 +79,19 @@ export function SelectorCurso({ elegido, onElegir }: { elegido: Curso | null; on
                 type="button"
                 role="option"
                 aria-selected={elegido?.id === c.id}
+                aria-disabled={yaMatriculado?.has(c.id)}
+                disabled={yaMatriculado?.has(c.id)}
                 onClick={() => onElegir(c)}
                 className={cn(
                   'flex w-full flex-col items-start gap-0.5 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted',
                   elegido?.id === c.id && 'bg-primary/10 hover:bg-primary/15',
+                  yaMatriculado?.has(c.id) && 'cursor-not-allowed opacity-60 hover:bg-transparent',
                 )}
               >
-                <span className="font-medium">{c.nombre}</span>
+                <span className="flex w-full items-start justify-between gap-2">
+                  <span className="font-medium">{c.nombre}</span>
+                  {yaMatriculado?.has(c.id) && <Badge variant="secondary">Ya matriculado</Badge>}
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {[c.categoria, c.nombreCorto, fecha(c.inicio) && `${fecha(c.inicio)} – ${fecha(c.fin) ?? '…'}`].filter(Boolean).join(' · ')}
                 </span>

@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { vi } from 'vitest';
-import { aplanar, MoodleClient, MoodleError } from './moodle.client.js';
+import { aplanar, MoodleClient, MoodleError, usuarioMoodle } from './moodle.client.js';
 
 const config = { get: (k: string) => ({ MOODLE_URL: 'https://moodle.test', MOODLE_TOKEN: 't0k' })[k] } as unknown as ConfigService<any, true>;
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
@@ -46,10 +46,24 @@ describe('MoodleClient', () => {
     await expect(moodle.infoSitio()).rejects.toMatchObject({ codigo: 'http_503', reintentable: true });
   });
 
-  it('busca por email y, si no aparece, por usuario', async () => {
-    fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json([{ id: 9, username: 'a@b.es' }]));
-    expect(await moodle.buscarUsuario('a@b.es')).toMatchObject({ id: 9 });
-    expect((fetchMock.mock.calls[1][1].body as URLSearchParams).get('field')).toBe('username');
+  it('deriva un nombre de usuario válido para Moodle (sin el + de los alias)', () => {
+    expect(usuarioMoodle(' Ana.Pérez+curso1@Ejemplo.es ')).toBe('ana.p-rez-curso1@ejemplo.es');
+  });
+
+  it('busca por email y, si no aparece, por nombre de usuario', async () => {
+    fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json([{ id: 9, username: 'a-1@b.es' }]));
+    expect(await moodle.buscarUsuario('a+1@b.es')).toMatchObject({ id: 9 });
+    const segunda = fetchMock.mock.calls[1][1].body as URLSearchParams;
+    expect(segunda.get('field')).toBe('username');
+    expect(segunda.get('values[0]')).toBe('a-1@b.es');
+  });
+
+  it('crea el usuario con nombre de usuario válido y el email tal cual', async () => {
+    fetchMock.mockResolvedValue(json([{ id: 5, username: 'a-1@b.es' }]));
+    await moodle.crearUsuario({ email: 'a+1@b.es', nombre: 'A', apellidos: 'B', auth: 'manual' });
+    const body = fetchMock.mock.calls[0][1].body as URLSearchParams;
+    expect(body.get('users[0][username]')).toBe('a-1@b.es');
+    expect(body.get('users[0][email]')).toBe('a+1@b.es');
   });
 
   it('rechaza un email que tienen varias cuentas', async () => {

@@ -29,6 +29,6 @@ Igual en el Moodle de pruebas (sanase-test) y en el real de Carlos V. Lo hace un
 Comprobaciones de la app:
 
 - El rol de estudiante es el id 5 en una instalación estándar; si no, `MOODLE_ROL_ESTUDIANTE`.
-- Los usuarios nuevos se crean con `auth=manual`, usuario = email y contraseña generada que Moodle envía por correo
+- Los usuarios nuevos se crean con `auth=manual`, usuario = email en minúsculas (los caracteres que Moodle no admite, como el `+` de los alias, pasan a `-`) y contraseña generada que Moodle envía por correo
   (requiere el correo saliente de Moodle configurado). Otro método: `MOODLE_AUTH`.
 - Si dos cuentas de Moodle comparten email, la matrícula queda en error para unificarlas a mano.

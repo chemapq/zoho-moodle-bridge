@@ -184,6 +184,8 @@ export class MatriculasService implements OnApplicationBootstrap {
       const nombre = texto(r.First_Name);
       const apellidos = texto(r.Last_Name);
       const nombreCompleto = [nombre, apellidos].filter(Boolean).join(' ') || null;
+      // Quién es, aunque luego falle: así el resultado del lote dice de quién es cada error.
+      await this.prisma.matricula.update({ where: { id: m.id }, data: { email: email || null, nombre: nombreCompleto } });
       if (!email) throw new Rechazo('La ficha no tiene email: Moodle lo necesita para crear el usuario');
       if (!EMAIL.test(email)) throw new Rechazo(`El email «${email}» no es válido`);
 

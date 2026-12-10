@@ -24,7 +24,11 @@ export class ErrorApi extends Error {
   }
 }
 
-const enZoho = () => typeof window.ZOHO?.embeddedApp?.init === 'function'
+// El SDK también se carga fuera de Zoho: dentro, además, el widget va en un iframe.
+const enZoho = () => typeof window.ZOHO?.embeddedApp?.init === 'function' && window.self !== window.top
+
+const conLimite = <T,>(p: Promise<T>, ms: number, mensaje: string) =>
+  Promise.race([p, new Promise<never>((_, rechazar) => setTimeout(() => rechazar(new Error(mensaje)), ms))])
 
 export async function iniciar(): Promise<Contexto> {
   if (!enZoho()) {
@@ -35,7 +39,7 @@ export async function iniciar(): Promise<Contexto> {
   const Z = window.ZOHO
   const carga = new Promise<any>((resolve) => Z.embeddedApp.on('PageLoad', resolve))
   await Z.embeddedApp.init()
-  const datos = await carga
+  const datos = await conLimite(carga, 10_000, 'Zoho no ha enviado los registros seleccionados. Ábrelo desde el botón «Matricular en Moodle».')
   const ids = ([] as unknown[]).concat(datos?.EntityId ?? []).map(String)
   const modulo: Modulo = datos?.Entity === 'Leads' ? 'Leads' : 'Contacts'
   let usuario: string | null = null

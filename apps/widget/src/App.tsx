@@ -7,7 +7,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { MatriculasActuales } from '@/componentes/MatriculasActuales'
 import { SelectorCurso } from '@/componentes/SelectorCurso'
 import { TablaPersonas } from '@/componentes/TablaPersonas'
-import type { Curso, Lote, Solicitud } from '@/lib/tipos'
+import type { Curso, Lote, MatriculaPersona, Solicitud } from '@/lib/tipos'
 import { api, cerrar, iniciar, type Contexto } from '@/lib/zoho'
 
 const NOMBRE_MODULO = { Contacts: 'Personas', Leads: 'Leads' } as const
@@ -20,12 +20,22 @@ export default function App() {
   const [solicitud, setSolicitud] = useState<Solicitud | null>(null)
   const [lote, setLote] = useState<Lote | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [actuales, setActuales] = useState<MatriculaPersona[]>([])
 
   useEffect(() => {
     iniciar()
       .then(setCtx)
       .catch((e: Error) => setError(`No se pudo conectar con Zoho: ${e.message}`))
   }, [])
+
+  // Una sola persona (botón de la ficha): sus matrículas actuales.
+  useEffect(() => {
+    if (ctx?.ids.length !== 1) return
+    api<MatriculaPersona[]>('GET', `/api/personas/${ctx.modulo}/${ctx.ids[0]}/matriculas`)
+      .then(setActuales)
+      .catch(() => setActuales([]))
+  }, [ctx])
+  const yaMatriculado = new Set(actuales.filter((m) => m.estado === 'matriculado').map((m) => m.curso.id))
 
   // Mientras el lote no termine, se consulta cada 2 segundos.
   useEffect(() => {
@@ -103,8 +113,8 @@ export default function App() {
 
       {!solicitud ? (
         <>
-          {ctx.ids.length === 1 && <MatriculasActuales modulo={ctx.modulo} id={ctx.ids[0]} />}
-          <SelectorCurso elegido={curso} onElegir={setCurso} />
+          <MatriculasActuales filas={actuales} />
+          <SelectorCurso elegido={curso} onElegir={setCurso} yaMatriculado={yaMatriculado} />
           <footer className="flex items-center justify-end gap-2 border-t pt-3">
             <p className="mr-auto truncate text-sm text-muted-foreground">{curso ? curso.nombre : 'Elige un curso'}</p>
             <Button variant="outline" onClick={() => cerrar(false)}>

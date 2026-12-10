@@ -84,7 +84,7 @@ describe('MatriculasService', () => {
     zoho.registros.mockResolvedValue([{ ...ANA, Email: null }]);
     const { estado } = await matricular();
     expect(estado.resumen.errores).toBe(1);
-    expect(estado.personas[0].error).toMatch(/no tiene email/);
+    expect(estado.personas[0]).toMatchObject({ nombre: 'Ana Pérez', error: expect.stringMatching(/no tiene email/) });
     expect(moodle.buscarUsuario).not.toHaveBeenCalled();
   });
 

@@ -16,7 +16,9 @@ export function TablaPersonas({ personas }: { personas: Persona[] }) {
         {personas.map((p) => (
           <TableRow key={p.zohoId}>
             <TableCell>
-              <div className="font-medium">{p.nombre ?? `Registro ${p.zohoId}`}</div>
+              <div className={p.nombre ? 'font-medium' : 'text-muted-foreground'}>
+                {p.nombre ?? (p.estado === 'pendiente' || p.estado === 'en_curso' ? 'Leyendo ficha de Zoho…' : `Registro ${p.zohoId}`)}
+              </div>
               {p.email && <div className="text-xs text-muted-foreground">{p.email}</div>}
             </TableCell>
             <TableCell>
