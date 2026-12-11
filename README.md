@@ -52,7 +52,7 @@ Todas las rutas `/api/*` piden la cabecera `x-api-key`. Contrato completo en `/d
 
 ## Desarrollo
 
-Requisitos: Node 24. Sin Docker: la base local la da `prisma dev`.
+Requisitos: Node 24. La base local la da `prisma dev` (no hace falta instalar PostgreSQL).
 
 ```powershell
 npm install
@@ -73,8 +73,8 @@ Tests (Postgres en memoria con PGlite; Moodle y Zoho simulados): `npm test`.
 
 ## Despliegue
 
-- **API:** `Dockerfile` + `compose.yaml` (mismo esquema que carlosv-education en el servidor AWS).
-  Al arrancar aplica las migraciones. Necesita HTTPS público: Zoho la llama desde sus servidores.
+- **API:** Node 24 + PostgreSQL + Nginx con HTTPS, sin Docker. Paso a paso en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+  Necesita HTTPS público: Zoho la llama desde sus servidores. Una sola instancia.
 - **Widget:** `VITE_API_URL=https://… npm run empaquetar -w @zmb/widget` → `apps/widget/dist/widget-zoho.zip`,
   que se sube en Zoho (ver `docs/ZOHO.md`).
 - **Comprobar el despliegue** (desde cualquier equipo con `apps/api/.env`, cuya primera clave de `API_KEYS` sea la del servidor):

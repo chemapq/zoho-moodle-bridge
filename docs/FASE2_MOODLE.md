@@ -46,7 +46,7 @@ Antes de usar una, hay que **añadir sus capacidades al rol `Integración Zoho`*
 - **Widget con alojamiento externo (posibilidad):** que la API sirva el widget (p. ej. en `/widget/`) en vez
   de subirlo a Zoho como zip. Cada despliegue lo actualizaría solo y la URL de la API dejaría de fijarse al
   compilar (`apps/widget/.env.production` desaparece). Pasos: servir `apps/widget/dist/app` con
-  `@nestjs/serve-static` y compilar el widget en el `Dockerfile`; cabecera CSP `frame-ancestors` que permita
+  `@nestjs/serve-static` y compilar el widget en el despliegue (`docs/DESPLIEGUE.md`); cabecera CSP `frame-ancestors` que permita
   los dominios de Zoho (si no, sale en blanco); en Zoho, editar el widget a alojamiento **Externo** con
   `https://<dominio>/widget/index.html`. Conexión y botones no cambian. A tener en cuenta: el sandbox y
   producción ven el widget del despliegue al que apunten. Hacerlo cuando la API esté estable, antes o

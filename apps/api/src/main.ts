@@ -30,4 +30,5 @@ const server = app.getHttpServer();
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 
-await app.listen(process.env.PORT ?? 3030, '0.0.0.0');
+// Por defecto solo escucha en el propio servidor: se publica a través del proxy HTTPS (docs/DESPLIEGUE.md).
+await app.listen(process.env.PORT ?? 3030, process.env.HOST ?? '127.0.0.1');
