@@ -1,7 +1,8 @@
 # Desplegar la API (sin Docker)
 
 Lo que va al servidor es **solo la API de NestJS** (`apps/api`). El widget no: se sube a Zoho como zip
-(`docs/ZOHO.md`). La API es una app de Node normal que necesita una base de datos PostgreSQL y una URL
+(`docs/ZOHO.md`). En el servidor AWK-Dev (el de carlosv-education) el montaje concreto y el despliegue con
+`deploy/deploy.sh` están en [`deploy/README.md`](../deploy/README.md). La API es una app de Node normal que necesita una base de datos PostgreSQL y una URL
 pública con HTTPS, porque quien la llama son los servidores de Zoho.
 
 ```
@@ -87,7 +88,7 @@ cd apps/api && npm run start:prod      # = node --env-file-if-exists=.env dist/m
 curl http://127.0.0.1:3030/health      # {"ok":true}
 ```
 
-**Con PM2** (`/srv/zoho-moodle-bridge/apps/api/ecosystem.config.cjs`, no está en el repo):
+**Con PM2:** `pm2 start deploy/servidor/ecosystem.config.cjs` desde la raíz del repo (ya está en el repo). Equivale a:
 
 ```js
 module.exports = {

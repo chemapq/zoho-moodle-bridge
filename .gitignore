@@ -8,3 +8,4 @@ coverage/
 !apps/widget/.env.production
 apps/api/src/generated/
 *.tsbuildinfo
+logs/

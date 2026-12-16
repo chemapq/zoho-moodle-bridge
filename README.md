@@ -73,7 +73,8 @@ Tests (Postgres en memoria con PGlite; Moodle y Zoho simulados): `npm test`.
 
 ## Despliegue
 
-- **API:** Node 24 + PostgreSQL + Nginx con HTTPS, sin Docker. Paso a paso en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+- **API:** Node 24 + PostgreSQL + Nginx con HTTPS, sin Docker. Paso a paso en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md);
+  en el servidor AWK-Dev, junto a carlosv-education y con `deploy/deploy.sh`: [`deploy/README.md`](deploy/README.md).
   Necesita HTTPS público: Zoho la llama desde sus servidores. Una sola instancia.
 - **Widget:** `VITE_API_URL=https://… npm run empaquetar -w @zmb/widget` → `apps/widget/dist/widget-zoho.zip`,
   que se sube en Zoho (ver `docs/ZOHO.md`).

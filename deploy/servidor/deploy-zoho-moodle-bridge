@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Forced command del despliegue del puente Zoho ↔ Moodle. Va en el SERVIDOR, no se ejecuta en local:
+#   sudo install -m 755 deploy-zoho-moodle-bridge /usr/local/bin/
+# y en ~ubuntu/.ssh/authorized_keys, una línea por desarrollador:
+#   command="/usr/local/bin/deploy-zoho-moodle-bridge",restrict ssh-ed25519 AAAA… zoho-moodle-deploy <nombre>
+#
+# Órdenes (llegan en SSH_ORIGINAL_COMMAND): deploy [sha] | status | logs
+# deploy: trae origin/main, se coloca en el commit (tiene que estar en main), npm ci, compila la API,
+# aplica las migraciones, reinicia y espera a /ready. Si algo falla, vuelve al commit anterior.
+set -euo pipefail
+
+APP_DIR="${ZMB_APP_DIR:-/projects/zoho-moodle-bridge}"
+APP="zoho-moodle-bridge"                       # nombre del proceso en PM2
+LOG="${ZMB_DEPLOY_LOG:-/var/log/deploy-zoho-moodle-bridge.log}"   # creado por root y del usuario ubuntu
+LOCK="${ZMB_DEPLOY_LOCK:-/tmp/deploy-zoho-moodle-bridge.lock}"
+# Con nvm, la línea de abajo pone node, npm y pm2 en el PATH (las forced commands no cargan .bashrc).
+[[ -s "$HOME/.nvm/nvm.sh" ]] && { set +u; . "$HOME/.nvm/nvm.sh" >/dev/null; set -u; }
+
+read -r ORDEN SHA SOBRA <<<"${SSH_ORIGINAL_COMMAND:-$*}" || true
+uso() { echo "Órdenes: deploy [sha de 40 caracteres] | status | logs" >&2; exit 64; }
+[[ -z "${SOBRA:-}" ]] || uso
+
+cd "$APP_DIR"
+PUERTO="$(sed -n 's/^PORT=//p' apps/api/.env | tr -d '\r"' | tail -1)"
+PUERTO="${PUERTO:-3030}"
+
+listo() { curl -fsS --max-time 5 "http://127.0.0.1:$PUERTO/ready" 2>/dev/null | grep -q '"ok":true'; }
+
+case "${ORDEN:-}" in
+  status)
+    [[ -z "${SHA:-}" ]] || uso
+    echo "Commit: $(git log -1 --format='%H  %cd  %s' --date=format:'%Y-%m-%d %H:%M')"
+    pm2 describe "$APP" 2>/dev/null | grep -E '│ (status|uptime|restarts) ' || echo "PM2: el proceso $APP no existe"
+    if listo; then echo "Salud: OK (/ready)"; else echo "Salud: NO responde en 127.0.0.1:$PUERTO/ready"; exit 1; fi
+    ;;
+  logs)
+    [[ -z "${SHA:-}" ]] || uso
+    pm2 logs "$APP" --lines 200 --nostream --raw
+    ;;
+  deploy)
+    [[ -z "${SHA:-}" || "$SHA" =~ ^[0-9a-f]{40}$ ]] || uso
+    exec 9>"$LOCK"
+    flock -n 9 || { echo "Ya hay un despliegue en marcha: inténtalo en unos minutos." >&2; exit 75; }
+    exec > >(tee -a "$LOG") 2>&1
+    echo "=== $(date -Is) deploy ${SHA:-main} (${SSH_CLIENT%% *})"
+
+    ANTERIOR="$(git rev-parse HEAD)"
+    git fetch --quiet origin main
+    OBJETIVO="${SHA:-$(git rev-parse origin/main)}"
+    git cat-file -e "$OBJETIVO^{commit}" 2>/dev/null && git merge-base --is-ancestor "$OBJETIVO" origin/main \
+      || { echo "El commit $OBJETIVO no está en main."; exit 65; }
+
+    poner() {   # compila un commit y lo deja arrancado. Dentro de `if`, set -e no actúa: de ahí los &&
+      git checkout --quiet --detach "$1" \
+        && npm ci --no-audit --no-fund \
+        && npm run build -w @zmb/api \
+        && (cd apps/api && npx prisma migrate deploy) \
+        || { echo "Falló la instalación, la compilación o las migraciones."; return 1; }
+      if pm2 describe "$APP" >/dev/null 2>&1; then pm2 restart "$APP" --update-env; else pm2 start deploy/servidor/ecosystem.config.cjs; fi \
+        || { echo "PM2 no pudo arrancar la API."; return 1; }
+      pm2 save >/dev/null || true
+      for _ in $(seq 1 45); do listo && return 0; sleep 2; done
+      echo "La API no responde en /ready tras 90 s."; return 1
+    }
+
+    echo "Desplegando $OBJETIVO (antes: $ANTERIOR)"
+    if poner "$OBJETIVO"; then
+      echo "OK: $(git log -1 --format='%h %s') desplegado."
+      exit 0
+    fi
+    echo "FALLO. Últimas líneas del registro:"
+    pm2 logs "$APP" --lines 40 --nostream --raw 2>/dev/null || true
+    if [[ "$OBJETIVO" != "$ANTERIOR" ]]; then
+      echo "Volviendo a $ANTERIOR…"
+      if poner "$ANTERIOR"; then echo "Vuelta atrás hecha: sigue $(git log -1 --format='%h %s')."
+      else echo "¡La vuelta atrás también ha fallado! Hay que mirarlo en el servidor."; fi
+    fi
+    exit 1
+    ;;
+  *) uso ;;
+esac
