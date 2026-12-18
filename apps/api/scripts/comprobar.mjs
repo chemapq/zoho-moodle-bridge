@@ -62,8 +62,8 @@ console.log(`\nComprobando ${url}\n`)
 const h = await pedir('/health')
 if (h.red) fin(`No se puede conectar (${h.red}).`, 'El dominio no resuelve, el servidor está apagado o el certificado HTTPS no es válido.')
 if (h.estado >= 300 && h.estado < 400) fin(`Redirige a ${h.location}.`, 'El proxy está redirigiendo (¿http→https o a un login?). La API tiene que responder directamente en la URL indicada (la raíz del dominio o la ruta del proxy, p. ej. /bridge).')
-if (h.html) fin('Responde una página web, no la API.', 'La API no está desplegada en este dominio o el proxy no apunta al contenedor (puerto 3030).')
-if (h.estado !== 200 || h.json?.ok !== true) fin(`/health responde HTTP ${h.estado}, se esperaba {"ok":true}.`, 'Mira los registros del contenedor.')
+if (h.html) fin('Responde una página web, no la API.', 'La API no está desplegada en esta URL o el proxy no apunta a ella (en el servidor escucha en 127.0.0.1 y el PORT de su .env; en AWK-Dev, 3019).')
+if (h.estado !== 200 || h.json?.ok !== true) fin(`/health responde HTTP ${h.estado}, se esperaba {"ok":true}.`, 'Mira los registros de la API (en AWK-Dev: ./deploy/deploy.sh logs).')
 ok('La API está desplegada y responde (/health)')
 
 // 2. Base de datos
@@ -80,7 +80,7 @@ else mal(`Sin clave responde HTTP ${sin.estado}: la API debería pedir la clave`
 if (!clave) fin('No tengo clave para seguir.', 'Pon API_KEYS en apps/api/.env o define COMPROBAR_CLAVE.')
 const e = await pedir('/api/estado', true)
 if (e.estado === 401) fin('La clave no es válida en el servidor.', 'API_KEYS del servidor tiene que incluir la misma clave que la conexión moodle_bridge de Zoho (y que usa este script).')
-if (e.estado !== 200 || !e.json) fin(`/api/estado responde HTTP ${e.estado ?? e.red}.`, 'Mira los registros del contenedor.')
+if (e.estado !== 200 || !e.json) fin(`/api/estado responde HTTP ${e.estado ?? e.red}.`, 'Mira los registros de la API (en AWK-Dev: ./deploy/deploy.sh logs).')
 ok('La clave es válida')
 
 // 4. Moodle, Zoho y cursos
