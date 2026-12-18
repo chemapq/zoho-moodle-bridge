@@ -53,15 +53,24 @@ Si Zoho pide autorizar el dominio de la API, añádelo en *Seguridad → Dominio
 
 ## 5. Widget
 
-La URL de la API está en `apps/widget/.env.production` (ahora `https://entorno-qa-5.awakelab.world/bridge`).
-Si cambia el dominio: se edita ahí, se vuelve a empaquetar y se sube el zip nuevo al mismo widget.
+Hay dos formas de alojarlo. Los botones y la conexión son los mismos en las dos.
+
+**Externo, servido por la API (recomendado).** La API sirve el widget en `/widget/` y cada despliegue lo
+actualiza solo: no hay que volver a subir nada a Zoho. La URL de la API la saca de la suya propia.
+
+*Espacio para desarrolladores → Widgets → Crear* (o editar el que hay): nombre «Matricular en Moodle», tipo
+**Botón**, alojamiento **Externo**, URL **`https://entorno-qa-5.awakelab.world/bridge/widget/index.html`**. Comprobación: esa URL abre
+una página «Matricular en Moodle» en el navegador (fuera de Zoho no hace nada más). Sandbox y producción ven el
+widget del despliegue al que apunten.
+
+**Zoho, subido como zip.** La URL de la API queda fijada al compilar, en `apps/widget/.env.production` (ahora
+`https://entorno-qa-5.awakelab.world/bridge`). Si cambia el dominio o el widget: se edita ahí, se vuelve a empaquetar y se sube el zip nuevo.
 
 ```powershell
 npm run empaquetar -w @zmb/widget
 ```
 
-*Espacio para desarrolladores → Widgets → Crear*: nombre «Matricular en Moodle», tipo **Botón**,
-alojamiento **Zoho**, subir `apps/widget/dist/widget-zoho.zip`, página de índice **`/index.html`** (Zoho la busca dentro de la carpeta `app/` del zip).
+Al crearlo: nombre «Matricular en Moodle», tipo **Botón**, alojamiento **Zoho**, subir `apps/widget/dist/widget-zoho.zip`, página de índice **`/index.html`** (Zoho la busca dentro de la carpeta `app/` del zip).
 
 ## 6. Botones
 

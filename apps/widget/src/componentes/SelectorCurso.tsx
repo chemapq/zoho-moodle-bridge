@@ -16,11 +16,11 @@ const fecha = (f: string | null) => (f ? new Date(f).toLocaleDateString('es-ES')
 type Props = {
   elegido: Curso | null
   onElegir: (c: Curso) => void
-  /** Cursos en los que la persona ya está matriculada: se ven, pero no se pueden elegir. */
-  yaMatriculado?: Set<number>
+  /** Cursos que se ven pero no se pueden elegir, con el motivo («Ya matriculado», «No matriculado»…). */
+  bloqueo?: (c: Curso) => string | null
 }
 
-export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
+export function SelectorCurso({ elegido, onElegir, bloqueo }: Props) {
   const [cursos, setCursos] = useState<Curso[] | null>(null)
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [texto, setTexto] = useState('')
@@ -81,31 +81,34 @@ export function SelectorCurso({ elegido, onElegir, yaMatriculado }: Props) {
       <ScrollArea className="min-h-0 flex-1 rounded-lg border">
         {cursos && visibles.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Ningún curso coincide con la búsqueda.</p>}
         <ul role="listbox" aria-label="Cursos de Moodle">
-          {visibles.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={elegido?.id === c.id}
-                aria-disabled={yaMatriculado?.has(c.id)}
-                disabled={yaMatriculado?.has(c.id)}
-                onClick={() => onElegir(c)}
-                className={cn(
-                  'flex w-full flex-col items-start gap-0.5 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted',
-                  elegido?.id === c.id && 'bg-primary/10 hover:bg-primary/15',
-                  yaMatriculado?.has(c.id) && 'cursor-not-allowed opacity-60 hover:bg-transparent',
-                )}
-              >
-                <span className="flex w-full items-start justify-between gap-2">
-                  <span className="font-medium">{c.nombre}</span>
-                  {yaMatriculado?.has(c.id) && <Badge variant="secondary">Ya matriculado</Badge>}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {[c.categoria, c.nombreCorto, fecha(c.inicio) && `${fecha(c.inicio)} – ${fecha(c.fin) ?? '…'}`].filter(Boolean).join(' · ')}
-                </span>
-              </button>
-            </li>
-          ))}
+          {visibles.map((c) => {
+            const motivo = bloqueo?.(c) ?? null
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={elegido?.id === c.id}
+                  aria-disabled={motivo !== null}
+                  disabled={motivo !== null}
+                  onClick={() => onElegir(c)}
+                  className={cn(
+                    'flex w-full flex-col items-start gap-0.5 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted',
+                    elegido?.id === c.id && 'bg-primary/10 hover:bg-primary/15',
+                    motivo !== null && 'cursor-not-allowed opacity-60 hover:bg-transparent',
+                  )}
+                >
+                  <span className="flex w-full items-start justify-between gap-2">
+                    <span className="font-medium">{c.nombre}</span>
+                    {motivo && <Badge variant="secondary">{motivo}</Badge>}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {[c.categoria, c.nombreCorto, fecha(c.inicio) && `${fecha(c.inicio)} – ${fecha(c.fin) ?? '…'}`].filter(Boolean).join(' · ')}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       </ScrollArea>
     </div>

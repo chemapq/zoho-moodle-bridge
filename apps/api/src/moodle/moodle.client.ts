@@ -142,7 +142,18 @@ export class MoodleClient {
     await this.call('enrol_manual_enrol_users', { enrolments: [{ roleid: rolId, userid: userId, courseid: cursoId }] });
   }
 
-  /** Cursos del usuario con progreso, finalización y último acceso. */
+  /**
+   * Suspende matrículas manuales en un curso, en una sola llamada. Moodle conserva notas, progreso y grupos;
+   * al volver a matricular (`matricular`, sin `suspend`) se reactiva la misma matrícula.
+   */
+  async suspender(usuarios: number[], cursoId: number, rolId: number) {
+    if (usuarios.length === 0) return;
+    await this.call('enrol_manual_enrol_users', {
+      enrolments: usuarios.map((userid) => ({ roleid: rolId, userid, courseid: cursoId, suspend: 1 })),
+    });
+  }
+
+  /** Cursos del usuario con progreso, finalización y último acceso (solo matrículas activas: las suspendidas no salen). */
   async cursosDeUsuario(userId: number): Promise<CursoDeUsuario[]> {
     return (await this.call<CursoDeUsuario[]>('core_enrol_get_users_courses', { userid: userId, returnusercount: 0 })) ?? [];
   }

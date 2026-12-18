@@ -1,8 +1,9 @@
-import { ConsoleLogger, StandardSchemaValidationPipe } from '@nestjs/common';
+import { ConsoleLogger, Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
+import { servirWidget } from './widget/widget.js';
 
 const produccion = process.env.NODE_ENV === 'production';
 
@@ -25,6 +26,9 @@ const doc = new DocumentBuilder()
   .addSecurityRequirements('clave')
   .build();
 SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, doc));
+
+// El widget de Zoho en /widget/ (alojamiento externo), si está compilado.
+if (!servirWidget(app)) new Logger('Widget').warn('Widget sin compilar: /widget/ no se sirve (npm run build -w @zmb/widget)');
 
 const server = app.getHttpServer();
 server.keepAliveTimeout = 65_000;

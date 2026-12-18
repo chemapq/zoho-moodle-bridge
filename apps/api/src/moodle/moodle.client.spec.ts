@@ -33,6 +33,18 @@ describe('MoodleClient', () => {
     expect(body.get('moodlewsrestformat')).toBe('json');
   });
 
+  it('suspende varias matrículas en una sola llamada, y no llama si no hay nadie', async () => {
+    fetchMock.mockResolvedValue(new Response('null'));
+    await moodle.suspender([], 42, 5);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await moodle.suspender([77, 78], 42, 5);
+    const body = fetchMock.mock.calls[0][1].body as URLSearchParams;
+    expect(body.get('wsfunction')).toBe('enrol_manual_enrol_users');
+    expect(body.get('enrolments[1][userid]')).toBe('78');
+    expect(body.get('enrolments[1][courseid]')).toBe('42');
+    expect(body.get('enrolments[0][suspend]')).toBe('1');
+  });
+
   it('convierte la excepción que Moodle devuelve con HTTP 200 en un error no reintentable', async () => {
     fetchMock.mockResolvedValue(json({ exception: 'x', errorcode: 'accessexception', message: 'Access control exception' }));
     const e = await moodle.infoSitio().catch((e: unknown) => e);

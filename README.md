@@ -22,13 +22,17 @@ Zoho CRM ── botón ──▶ widget (React, alojado en Zoho)
 
 ## Cómo funciona
 
-1. El botón **Matricular en Moodle** (ficha o lista) abre el widget con los registros seleccionados.
+1. El botón **Matricular en Moodle** (ficha o lista) abre el widget con los registros seleccionados. El widget
+   lo sirve la propia API en `/widget/` (alojamiento externo en Zoho) o se sube a Zoho como zip (`docs/ZOHO.md`).
 2. El widget lista los cursos de Moodle (copia local que se refresca cada 10 min) y envía `POST /api/matriculas`.
 3. La API crea un **lote** y responde al momento (202). En segundo plano, por cada persona: lee nombre y email
    de Zoho, busca el usuario en Moodle por email (o lo crea: Moodle le envía la contraseña), lo matricula como
    estudiante y crea el registro en Zoho. Repetir no duplica nada.
 4. El widget consulta `GET /api/lotes/:id` hasta que termina y muestra el resultado por persona.
-5. Cada hora, `SyncService` lee de Moodle el progreso, la finalización y el último acceso, detecta bajas y
+5. **Dar de baja** (pestaña del mismo widget): `POST /api/bajas` suspende la matrícula en Moodle (conserva notas
+   y progreso; volver a matricular la reactiva) y pone «Baja» en el registro de Zoho. Solo afecta a matrículas
+   hechas desde Zoho.
+6. Cada hora, `SyncService` lee de Moodle el progreso, la finalización y el último acceso, detecta bajas y
    actualiza Zoho. Lo que no se pudo escribir en Zoho se reintenta ahí.
 
 Errores: los de datos (sin email, usuario suspendido, email con varias cuentas) quedan en error al momento;
@@ -44,11 +48,13 @@ Todas las rutas `/api/*` piden la cabecera `x-api-key`. Contrato completo en `/d
 | `GET /api/categorias` | Categorías con número de cursos |
 | `POST /api/cursos/refrescar` | Releer los cursos de Moodle ahora |
 | `POST /api/matriculas` | `{ modulo: "Contacts"\|"Leads", ids: [...], cursoId, solicitante? }` → 202 `{ lote }` |
+| `POST /api/bajas` | Mismo cuerpo → 200 con el resultado por persona: suspende la matrícula en Moodle y marca «Baja» en Zoho |
 | `GET /api/lotes/:id` | Estado del lote y de cada persona |
 | `GET /api/personas/:modulo/:id/matriculas` | Matrículas de una persona |
 | `POST /api/sincronizar` | Sincronización Moodle → Zoho ahora |
 | `GET /api/estado` | Diagnóstico: conexión real con Moodle (y sus 7 funciones), Zoho (sandbox o producción, módulo) y cursos ofrecidos |
 | `GET /health`, `GET /ready` | Salud (sin clave) |
+| `GET /widget/index.html` | El widget, para el alojamiento externo de Zoho (sin clave; no lleva ningún secreto) |
 
 ## Desarrollo
 

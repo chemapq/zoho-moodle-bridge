@@ -43,16 +43,21 @@ Antes de usar una, hay que **añadir sus capacidades al rol `Integración Zoho`*
 - **Datos del usuario:** cuando cambie el email o el nombre en Zoho, actualizarlo en Moodle; suspender al dar de baja.
 - **Profesores:** asignar el rol de profesor o tutor desde Zoho (módulo `Profesores`).
 - **Calendario:** crear en Moodle las fechas clave del programa (inicio, exámenes).
-- **Widget con alojamiento externo (posibilidad):** que la API sirva el widget (p. ej. en `/widget/`) en vez
-  de subirlo a Zoho como zip. Cada despliegue lo actualizaría solo y la URL de la API dejaría de fijarse al
-  compilar (`apps/widget/.env.production` desaparece). Pasos: servir `apps/widget/dist/app` con
-  `@nestjs/serve-static` y compilar el widget en el despliegue (`docs/DESPLIEGUE.md`); cabecera CSP `frame-ancestors` que permita
-  los dominios de Zoho (si no, sale en blanco); en Zoho, editar el widget a alojamiento **Externo** con
-  `https://<dominio>/widget/index.html`. Conexión y botones no cambian. A tener en cuenta: el sandbox y
-  producción ven el widget del despliegue al que apunten. Hacerlo cuando la API esté estable, antes o
-  después de producción.
+- ~~**Widget con alojamiento externo**~~ **Hecho:** la API sirve el widget en `/widget/` (`src/widget/widget.ts`,
+  con la cabecera `frame-ancestors` de los dominios de Zoho) y lo compila junto a ella (`postbuild`). El widget
+  saca la URL de la API de la suya. En Zoho: alojamiento **Externo** con `https://<dominio>/widget/index.html`
+  (`docs/ZOHO.md`). El zip sigue sirviendo.
+
+## Hecho en la fase 2
+
+- **Dar de baja** desde el widget (pestaña «Dar de baja», ficha o lista): `POST /api/bajas` **suspende** la
+  matrícula con `enrol_manual_enrol_users` (`suspend: 1`), sin funciones nuevas en el servicio. Moodle conserva
+  notas, progreso y grupos, y volver a matricular reactiva la misma matrícula y el mismo registro de Zoho
+  (estado «Baja» ↔ «Matriculado»). `core_enrol_get_users_courses` no lista las suspendidas, así que la
+  sincronización también las ve como baja. Solo afecta a matrículas hechas desde Zoho.
 
 ## No incluida en el servicio
 
-- `enrol_manual_unenrol_users`: dar de baja a alguien de un curso desde Zoho. Si se quiere esa opción,
-  hay que añadirla al servicio (capacidad `enrol/manual:unenrol`).
+- `enrol_manual_unenrol_users`: borrar la matrícula del todo (Moodle elimina también notas, progreso y grupos).
+  La baja de la fase 2 suspende en su lugar. Si algún día se quiere borrar, hay que añadirla al servicio
+  (capacidad `enrol/manual:unenrol`).

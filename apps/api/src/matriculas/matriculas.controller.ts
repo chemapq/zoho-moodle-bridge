@@ -14,6 +14,16 @@ export class MatriculasController {
     return this.matriculas.solicitar(body);
   }
 
+  /**
+   * Da de baja a una o varias personas de un curso: suspende la matrícula en Moodle (conserva notas y progreso;
+   * volver a matricular la reactiva) y marca «Baja» en Zoho. Responde al terminar, con el resultado de cada persona.
+   */
+  @Post('bajas')
+  @HttpCode(200)
+  darDeBaja(@Body({ schema: solicitudSchema }) body: Solicitud) {
+    return this.matriculas.darDeBaja(body);
+  }
+
   @Get('lotes/:id')
   lote(@Param('id', { schema: z.uuid() }) id: string) {
     return this.matriculas.lote(id);

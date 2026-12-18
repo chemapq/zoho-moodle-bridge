@@ -66,6 +66,15 @@ export class RegistroMatriculas {
     await this.zoho.actualizar(this.modulo, zohoRegistroId, cambios);
   }
 
+  /** Baja pedida desde Zoho: con módulo, el registro pasa a «Baja»; sin él, una nota en la ficha. */
+  async baja(zohoRegistroId: string | null, d: DatosRegistro): Promise<void> {
+    if (!this.modulo) {
+      await this.zoho.nota(d.zohoModulo, d.zohoId, 'Baja en Moodle', `Matrícula suspendida en «${d.cursoNombre}». Usuario: ${d.email} (id ${d.moodleUserId}).`);
+      return;
+    }
+    if (zohoRegistroId) await this.actualizar(zohoRegistroId, d);
+  }
+
   get conProgreso() {
     return this.modulo !== null;
   }

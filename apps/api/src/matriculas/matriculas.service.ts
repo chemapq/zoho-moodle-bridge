@@ -6,7 +6,7 @@ import { CursosService } from '../cursos/cursos.service.js';
 import type { Matricula } from '../generated/prisma/client.js';
 import { MoodleClient, MoodleError } from '../moodle/moodle.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { RegistroMatriculas } from '../zoho/registro-matriculas.js';
+import { RegistroMatriculas, type DatosRegistro } from '../zoho/registro-matriculas.js';
 import { ZohoClient, ZohoError, type RegistroZoho } from '../zoho/zoho.client.js';
 import { conLimite } from './limite.js';
 import type { Solicitud } from './matriculas.schemas.js';
@@ -69,6 +69,88 @@ export class MatriculasService implements OnApplicationBootstrap {
     this.logger.log('Lote de matrículas', { lote: lote.id, curso: curso.moodleId, personas: s.ids.length, yaMatriculados });
     this.despertar();
     return { lote: lote.id, curso: { id: curso.moodleId, nombre: curso.nombre }, total: s.ids.length, yaMatriculados };
+  }
+
+  /**
+   * Da de baja a una o varias personas de un curso: suspende su matrícula en Moodle (se conservan notas y
+   * progreso; volver a matricular la reactiva) y lo refleja en Zoho. Solo afecta a matrículas hechas desde Zoho.
+   * Responde al terminar: es una sola llamada a Moodle.
+   */
+  async darDeBaja(s: Solicitud) {
+    const curso = await this.cursos.obtener(s.cursoId);
+    const filas = await this.prisma.matricula.findMany({ where: { zohoModulo: s.modulo, zohoId: { in: s.ids }, cursoMoodleId: curso.moodleId } });
+    const porId = new Map(filas.map((m) => [m.zohoId, m]));
+    const aSuspender = filas.filter((m) => m.estado === 'matriculado' && m.moodleUserId !== null);
+
+    await this.moodle.suspender([...new Set(aSuspender.map((m) => m.moodleUserId!))], curso.moodleId, this.rolEstudiante);
+    await this.prisma.matricula.updateMany({ where: { id: { in: aSuspender.map((m) => m.id) } }, data: { estado: 'baja', error: null } });
+    this.logger.log('Bajas en Moodle', { curso: curso.moodleId, personas: s.ids.length, suspendidas: aSuspender.length, solicitante: s.solicitante ?? null });
+
+    // Reflejarlo en Zoho. Si falla, la baja ya está hecha: la sincronización lo vuelve a intentar.
+    await conLimite(aSuspender, 4, async (m) => {
+      if (!this.zoho.escribir) return;
+      try {
+        await this.registro.baja(m.zohoRegistroId, this.datosRegistro(m, curso.nombre, 'baja'));
+        await this.prisma.matricula.update({ where: { id: m.id }, data: { sincronizado: new Date() } });
+      } catch (e) {
+        await this.prisma.matricula.update({ where: { id: m.id }, data: { sincronizado: null } });
+        this.logger.warn('Baja hecha en Moodle, pero no se pudo reflejar en Zoho (se reintentará)', { matricula: m.id, error: (e as Error).message });
+      }
+    });
+
+    const suspendidas = new Set(aSuspender.map((m) => m.zohoId));
+    const quien = await this.quienEs(s.modulo, s.ids);
+    const personas = s.ids.map((zohoId) => {
+      const m = porId.get(zohoId);
+      const motivo = suspendidas.has(zohoId)
+        ? null
+        : !m
+          ? 'No se matriculó en este curso desde Zoho'
+          : m.estado === 'baja'
+            ? 'Ya estaba de baja'
+            : m.estado === 'pendiente' || m.estado === 'en_curso'
+              ? 'Su matrícula aún se está procesando: inténtalo en unos minutos'
+              : 'No llegó a matricularse (la matrícula dio error)';
+      const q = quien.get(zohoId);
+      return { zohoId, nombre: q?.nombre ?? null, email: q?.email ?? null, baja: suspendidas.has(zohoId), motivo };
+    });
+    return { curso: { id: curso.moodleId, nombre: curso.nombre }, total: s.ids.length, bajas: suspendidas.size, personas };
+  }
+
+  /** Nombre y email para el resultado: de sus matrículas (de cualquier curso) o, si no hay, de su ficha en Zoho. */
+  private async quienEs(modulo: string, ids: string[]) {
+    const mapa = new Map<string, { nombre: string | null; email: string | null }>();
+    for (const m of await this.prisma.matricula.findMany({ where: { zohoModulo: modulo, zohoId: { in: ids }, nombre: { not: null } } }))
+      mapa.set(m.zohoId, { nombre: m.nombre, email: m.email });
+    const faltan = ids.filter((id) => !mapa.has(id));
+    if (faltan.length === 0) return mapa;
+    try {
+      for (const r of await this.zoho.registros(modulo, faltan, ['First_Name', 'Last_Name', 'Email', 'Full_Name'])) {
+        const nombre = texto(r.Full_Name) || [texto(r.First_Name), texto(r.Last_Name)].filter(Boolean).join(' ') || null;
+        mapa.set(String(r.id), { nombre, email: texto(r.Email).toLowerCase() || null });
+      }
+    } catch (e) {
+      this.logger.warn('No se pudieron leer los nombres en Zoho para el resultado de la baja', { error: (e as Error).message });
+    }
+    return mapa;
+  }
+
+  /** Lo que se cuenta a Zoho de una matrícula ya hecha. */
+  private datosRegistro(m: Matricula, cursoNombre: string, estado: 'matriculado' | 'baja'): DatosRegistro {
+    return {
+      zohoModulo: m.zohoModulo,
+      zohoId: m.zohoId,
+      cursoMoodleId: m.cursoMoodleId,
+      cursoNombre,
+      moodleUserId: m.moodleUserId!,
+      email: m.email ?? '',
+      usuarioCreado: m.usuarioCreado,
+      estado,
+      progreso: m.progreso,
+      completado: m.completado,
+      ultimoAcceso: m.ultimoAcceso,
+      fecha: m.creada,
+    };
   }
 
   async lote(id: string) {
@@ -205,6 +287,12 @@ export class MatriculasService implements OnApplicationBootstrap {
 
       // Reflejarlo en Zoho. Si falla, la matrícula ya está hecha: la sincronización lo reintenta.
       try {
+        // Vuelta tras una baja: se reactiva el mismo registro en vez de crear otro.
+        if (m.zohoRegistroId) {
+          await this.registro.actualizar(m.zohoRegistroId, this.datosRegistro({ ...m, moodleUserId, email }, curso.nombre, 'matriculado'));
+          if (this.zoho.escribir) await this.prisma.matricula.update({ where: { id: m.id }, data: { sincronizado: ahora } });
+          return;
+        }
         const zohoRegistroId = await this.registro.alta({
           zohoModulo: m.zohoModulo,
           zohoId: m.zohoId,

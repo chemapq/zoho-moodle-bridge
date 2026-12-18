@@ -38,3 +38,10 @@ export type Lote = {
 
 export type { Modulo } from './zoho'
 export type MatriculaPersona = Persona & { curso: { id: number; nombre: string | null } }
+
+export type ResultadoBaja = {
+  curso: { id: number; nombre: string }
+  total: number
+  bajas: number
+  personas: { zohoId: string; nombre: string | null; email: string | null; baja: boolean; motivo: string | null }[]
+}

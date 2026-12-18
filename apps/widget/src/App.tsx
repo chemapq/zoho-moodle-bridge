@@ -6,8 +6,10 @@ import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { MatriculasActuales } from '@/componentes/MatriculasActuales'
 import { SelectorCurso } from '@/componentes/SelectorCurso'
+import { TablaBajas } from '@/componentes/TablaBajas'
 import { TablaPersonas } from '@/componentes/TablaPersonas'
-import type { Curso, Lote, MatriculaPersona, Solicitud } from '@/lib/tipos'
+import type { Curso, Lote, MatriculaPersona, ResultadoBaja, Solicitud } from '@/lib/tipos'
+import { cn } from '@/lib/utils'
 import { api, AVISO, cerrar, ErrorApi, iniciar, type Contexto } from '@/lib/zoho'
 
 const NOMBRE_MODULO = { Contacts: 'Personas', Leads: 'Leads' } as const
@@ -19,6 +21,8 @@ const legible = (e: unknown) => {
 }
 const personas = (n: number) => (n === 1 ? '1 persona' : `${n} personas`)
 
+type Accion = 'matricular' | 'baja'
+
 export default function App() {
   const [ctx, setCtx] = useState<Contexto | null>(null)
   const [curso, setCurso] = useState<Curso | null>(null)
@@ -27,6 +31,9 @@ export default function App() {
   const [lote, setLote] = useState<Lote | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [actuales, setActuales] = useState<MatriculaPersona[]>([])
+  const [accion, setAccion] = useState<Accion>('matricular')
+  const [confirmando, setConfirmando] = useState(false)
+  const [bajas, setBajas] = useState<ResultadoBaja | null>(null)
 
   useEffect(() => {
     iniciar()
@@ -44,7 +51,20 @@ export default function App() {
       .then(setActuales)
       .catch(() => setActuales([]))
   }, [ctx])
-  const yaMatriculado = new Set(actuales.filter((m) => m.estado === 'matriculado').map((m) => m.curso.id))
+  const matriculadoEn = new Set(actuales.filter((m) => m.estado === 'matriculado').map((m) => m.curso.id))
+  // Con una sola persona se sabe en qué cursos está: al matricular no se eligen esos; al dar de baja, solo esos.
+  const bloqueo = (c: Curso) => {
+    if (ctx?.ids.length !== 1) return null
+    if (accion === 'matricular') return matriculadoEn.has(c.id) ? 'Ya matriculado' : null
+    return matriculadoEn.has(c.id) ? null : 'No matriculado'
+  }
+
+  function cambiarAccion(a: Accion) {
+    setAccion(a)
+    setCurso(null)
+    setConfirmando(false)
+    setError(null)
+  }
 
   // Mientras el lote no termine, se consulta cada 2 segundos.
   useEffect(() => {
@@ -86,6 +106,27 @@ export default function App() {
     }
   }
 
+  async function darDeBaja() {
+    if (!ctx || !curso) return
+    setEnviando(true)
+    setError(null)
+    try {
+      setBajas(
+        await api<ResultadoBaja>('POST', '/api/bajas', {
+          modulo: ctx.modulo,
+          ids: ctx.ids,
+          cursoId: curso.id,
+          ...(ctx.usuario ? { solicitante: ctx.usuario } : {}),
+        }),
+      )
+    } catch (e) {
+      setError(legible(e))
+    } finally {
+      setEnviando(false)
+      setConfirmando(false)
+    }
+  }
+
   if (!ctx)
     return (
       <Centro>
@@ -120,19 +161,93 @@ export default function App() {
         </Alert>
       )}
 
-      {!solicitud ? (
+      {bajas ? (
         <>
+          <section className="space-y-1 text-sm">
+            <p>
+              <span className="text-muted-foreground">Curso:</span> <span className="font-medium">{bajas.curso.nombre}</span>
+            </p>
+            <p className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 text-primary" />
+              {bajas.bajas === 1 ? '1 baja' : `${bajas.bajas} bajas`} de {personas(bajas.total)}.
+            </p>
+          </section>
+          <ScrollArea className="min-h-0 flex-1 rounded-lg border">
+            <TablaBajas personas={bajas.personas} />
+          </ScrollArea>
+          <footer className="flex justify-end border-t pt-3">
+            <Button onClick={() => cerrar(true)}>Cerrar</Button>
+          </footer>
+        </>
+      ) : !solicitud ? (
+        <>
+          <div role="tablist" aria-label="Acción" className="inline-flex w-fit rounded-lg border p-0.5">
+            {(
+              [
+                ['matricular', 'Matricular'],
+                ['baja', 'Dar de baja'],
+              ] as const
+            ).map(([a, texto]) => (
+              <button
+                key={a}
+                type="button"
+                role="tab"
+                aria-selected={accion === a}
+                onClick={() => cambiarAccion(a)}
+                className={cn(
+                  'rounded-md px-3 py-1 text-sm',
+                  accion === a ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
+                )}
+              >
+                {texto}
+              </button>
+            ))}
+          </div>
           <MatriculasActuales filas={actuales} />
-          <SelectorCurso elegido={curso} onElegir={setCurso} yaMatriculado={yaMatriculado} />
+          <SelectorCurso elegido={curso} onElegir={setCurso} bloqueo={bloqueo} />
+          {confirmando && curso && (
+            <Alert>
+              <AlertTitle>
+                ¿Dar de baja a {personas(ctx.ids.length)} en «{curso.nombre}»?
+              </AlertTitle>
+              <AlertDescription>
+                Se suspende su matrícula en Moodle y dejan de ver el curso. Moodle conserva sus notas y su progreso: se deshace volviendo a
+                matricular.
+              </AlertDescription>
+            </Alert>
+          )}
           <footer className="flex items-center justify-end gap-2 border-t pt-3">
             <p className="mr-auto truncate text-sm text-muted-foreground">{curso ? curso.nombre : 'Elige un curso'}</p>
-            <Button variant="outline" onClick={() => cerrar(false)}>
-              Cancelar
-            </Button>
-            <Button disabled={!curso || enviando} onClick={matricular}>
-              {enviando && <Loader2 className="animate-spin" />}
-              Matricular {personas(ctx.ids.length)}
-            </Button>
+            {accion === 'matricular' ? (
+              <>
+                <Button variant="outline" onClick={() => cerrar(false)}>
+                  Cancelar
+                </Button>
+                <Button disabled={!curso || enviando} onClick={matricular}>
+                  {enviando && <Loader2 className="animate-spin" />}
+                  Matricular {personas(ctx.ids.length)}
+                </Button>
+              </>
+            ) : confirmando ? (
+              <>
+                <Button variant="outline" disabled={enviando} onClick={() => setConfirmando(false)}>
+                  Volver
+                </Button>
+                <Button variant="destructive" disabled={enviando} onClick={darDeBaja}>
+                  {enviando && <Loader2 className="animate-spin" />}
+                  Sí, dar de baja
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => cerrar(false)}>
+                  Cancelar
+                </Button>
+                <Button variant="destructive" disabled={!curso} onClick={() => setConfirmando(true)}>
+                  Dar de baja a {personas(ctx.ids.length)}
+                </Button>
+              </>
+            )}
           </footer>
         </>
       ) : (

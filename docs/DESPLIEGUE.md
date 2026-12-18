@@ -1,7 +1,7 @@
 # Desplegar la API (sin Docker)
 
-Lo que va al servidor es **solo la API de NestJS** (`apps/api`). El widget no: se sube a Zoho como zip
-(`docs/ZOHO.md`). En el servidor AWK-Dev (el de carlosv-education) el montaje concreto y el despliegue con
+Lo que va al servidor es la API de NestJS (`apps/api`), que además sirve el widget de Zoho en `/widget/`
+(alojamiento externo, `docs/ZOHO.md`): al compilar la API se compila también el widget. En el servidor AWK-Dev (el de carlosv-education) el montaje concreto y el despliegue con
 `deploy/deploy.sh` están en [`deploy/README.md`](../deploy/README.md). La API es una app de Node normal que necesita una base de datos PostgreSQL y una URL
 pública con HTTPS, porque quien la llama son los servidores de Zoho.
 
@@ -38,7 +38,7 @@ CREATE DATABASE zoho_moodle_bridge OWNER zoho_moodle;
 git clone https://github.com/chemapq/zoho-moodle-bridge.git /srv/zoho-moodle-bridge
 cd /srv/zoho-moodle-bridge
 npm ci                          # también genera el cliente de Prisma
-npm run build -w @zmb/api       # → apps/api/dist
+npm run build -w @zmb/api       # → apps/api/dist y el widget en apps/widget/dist/app
 ```
 
 Conviene que lo ejecute un usuario sin privilegios (por ejemplo `zoho-moodle`), el mismo que arrancará la API.

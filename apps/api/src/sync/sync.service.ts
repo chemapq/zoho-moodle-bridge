@@ -91,7 +91,8 @@ export class SyncService {
     };
     try {
       let zohoRegistroId = m.zohoRegistroId;
-      if (!m.sincronizado) zohoRegistroId = await this.registro.alta(datos);
+      // Sin registro aún (falló al crearlo): se crea. Con registro (p. ej. una baja que no llegó a Zoho): se actualiza.
+      if (!m.sincronizado && !zohoRegistroId) zohoRegistroId = await this.registro.alta(datos);
       else if (zohoRegistroId) await this.registro.actualizar(zohoRegistroId, datos);
       await this.prisma.matricula.update({ where: { id: m.id }, data: { zohoRegistroId, sincronizado: new Date() } });
       return { cambio, zoho: true };

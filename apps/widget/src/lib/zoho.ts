@@ -13,7 +13,10 @@ declare global {
 export type Modulo = 'Contacts' | 'Leads'
 export type Contexto = { modulo: Modulo; ids: string[]; usuario: string | null; enZoho: boolean }
 
-const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+// Servido por la API (alojamiento externo, …/widget/index.html): la API está justo encima, en la misma URL.
+// Subido a Zoho como zip: la URL se fija al compilar (VITE_API_URL en .env.production).
+const servidoPorLaApi = location.pathname.includes('/widget/')
+const API_URL = (servidoPorLaApi ? location.href.slice(0, location.href.indexOf('/widget/')) : (import.meta.env.VITE_API_URL ?? '')).replace(/\/+$/, '')
 const CONEXION = import.meta.env.VITE_ZOHO_CONEXION || 'moodle_bridge'
 
 // Lo que ve quien usa Zoho. El detalle técnico va a la consola del navegador (F12), con la etiqueta [moodle-bridge].

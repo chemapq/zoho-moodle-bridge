@@ -22,6 +22,7 @@ async function montar() {
     buscarUsuario: vi.fn().mockResolvedValue(null),
     crearUsuario: vi.fn().mockResolvedValue(77),
     matricular: vi.fn().mockResolvedValue(undefined),
+    suspender: vi.fn().mockResolvedValue(undefined),
     cursosDeUsuario: vi.fn().mockResolvedValue([]),
   };
   const zoho = {
@@ -150,5 +151,65 @@ describe('SyncService', () => {
     await sync.sincronizar();
     expect((await prisma.matricula.findFirstOrThrow()).estado).toBe('baja');
     expect(zoho.actualizar).toHaveBeenCalledWith('Matriculas_Moodle', '5550001', expect.objectContaining({ Estado_Moodle: 'Baja' }));
+  });
+});
+
+describe('Bajas', () => {
+  const baja = (servicio: MatriculasService, ids = [ANA.id]) => servicio.darDeBaja({ modulo: 'Contacts', ids, cursoId: 42, solicitante: 'yo' });
+
+  it('suspende la matrícula en Moodle y marca «Baja» en el mismo registro de Zoho', async () => {
+    const { moodle, zoho, servicio, matricular, prisma } = await montar();
+    await matricular();
+    const r = await baja(servicio);
+
+    expect(moodle.suspender).toHaveBeenCalledWith([77], 42, 5);
+    expect(zoho.actualizar).toHaveBeenCalledWith('Matriculas_Moodle', '5550001', expect.objectContaining({ Estado_Moodle: 'Baja' }));
+    expect(r).toMatchObject({ total: 1, bajas: 1, personas: [{ zohoId: ANA.id, baja: true, motivo: null, nombre: 'Ana Pérez' }] });
+    expect((await prisma.matricula.findFirstOrThrow()).estado).toBe('baja');
+  });
+
+  it('a quien no se matriculó desde Zoho no lo toca y dice por qué', async () => {
+    const { moodle, zoho, servicio, matricular } = await montar();
+    await matricular();
+    await baja(servicio);
+    const r = await baja(servicio, [ANA.id, '1000002']);
+
+    expect(moodle.suspender).toHaveBeenLastCalledWith([], 42, 5);
+    expect(zoho.actualizar).toHaveBeenCalledTimes(1);
+    expect(r.bajas).toBe(0);
+    expect(r.personas.map((p) => p.motivo)).toEqual(['Ya estaba de baja', 'No se matriculó en este curso desde Zoho']);
+  });
+
+  it('volver a matricular tras la baja reactiva en Moodle y reutiliza el registro de Zoho', async () => {
+    const { moodle, zoho, servicio, matricular } = await montar();
+    await matricular();
+    await baja(servicio);
+    const { estado } = await matricular();
+
+    expect(moodle.matricular).toHaveBeenCalledTimes(2);
+    expect(zoho.crear).toHaveBeenCalledTimes(1);
+    expect(zoho.actualizar).toHaveBeenLastCalledWith('Matriculas_Moodle', '5550001', expect.objectContaining({ Estado_Moodle: 'Matriculado' }));
+    expect(estado.resumen.matriculados).toBe(1);
+  });
+
+  it('si Zoho falla, la baja queda hecha y la sincronización actualiza el registro sin crear otro', async () => {
+    const { zoho, servicio, sync, matricular, prisma } = await montar();
+    await matricular();
+    zoho.actualizar.mockRejectedValueOnce(new Error('Zoho caído'));
+    const r = await baja(servicio);
+    expect(r.bajas).toBe(1);
+    expect((await prisma.matricula.findFirstOrThrow()).sincronizado).toBeNull();
+
+    await sync.sincronizar();
+    expect(zoho.crear).toHaveBeenCalledTimes(1);
+    expect(zoho.actualizar).toHaveBeenLastCalledWith('Matriculas_Moodle', '5550001', expect.objectContaining({ Estado_Moodle: 'Baja' }));
+  });
+
+  it('si Moodle falla, no marca nada como baja', async () => {
+    const { moodle, servicio, matricular, prisma } = await montar();
+    await matricular();
+    moodle.suspender.mockRejectedValueOnce(new MoodleError('enrol_manual_enrol_users: Moodle no responde', 'red', true));
+    await expect(baja(servicio)).rejects.toThrow(MoodleError);
+    expect((await prisma.matricula.findFirstOrThrow()).estado).toBe('matriculado');
   });
 });
