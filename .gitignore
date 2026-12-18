@@ -9,3 +9,6 @@ coverage/
 apps/api/src/generated/
 *.tsbuildinfo
 logs/
+
+# Vídeos de demostración (se comparten aparte)
+video/
