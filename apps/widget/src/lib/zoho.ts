@@ -38,7 +38,15 @@ const enZoho = () => typeof window.ZOHO?.embeddedApp?.init === 'function' && win
 const conLimite = <T,>(p: Promise<T>, ms: number, mensaje: string) =>
   Promise.race([p, new Promise<never>((_, rechazar) => setTimeout(() => rechazar(new Error(mensaje)), ms))])
 
-export async function iniciar(): Promise<Contexto> {
+// Una sola vez por ventana: Zoho envía PageLoad una vez, así que una segunda llamada (StrictMode en desarrollo)
+// esperaría un evento que ya pasó. Las siguientes reciben el mismo resultado.
+let inicio: Promise<Contexto> | null = null
+export function iniciar(): Promise<Contexto> {
+  inicio ??= arrancar()
+  return inicio
+}
+
+async function arrancar(): Promise<Contexto> {
   if (!enZoho()) {
     const p = new URLSearchParams(location.search)
     const modulo = p.get('modulo') === 'Leads' ? 'Leads' : 'Contacts'

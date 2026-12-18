@@ -134,7 +134,13 @@ journalctl -u zoho-moodle-bridge -f
 
 ## 6. HTTPS con Nginx
 
-La API tiene que responder **en la raíz del dominio** (no en una subruta) y sin redirecciones a un login.
+La API responde en la raíz de la URL que se ponga en el widget: la raíz del dominio o una ruta del proxy que
+se quita antes de pasarle la petición. Sin redirecciones a un login.
+
+Si el dominio ya lo usa otra app, la API va bajo una ruta (en AWK-Dev, `https://entorno-qa-5.awakelab.world/bridge`):
+`location /bridge/ { proxy_pass http://127.0.0.1:3019/; … }`, con la barra final para que quite `/bridge`.
+**No uses otro puerto**: Zoho EU e IN solo llaman a URLs externas en el 80, 443, 8011, 9001 y 8082
+([limitaciones de invokeurl](https://www.zoho.com/deluge/help/web-data/invokeurl-task/limitations.html)).
 
 ```nginx
 server {
@@ -159,7 +165,7 @@ server {
 Desde fuera del servidor (lo hace quien tiene la clave, con el repo y su `apps/api/.env`):
 
 ```powershell
-npm run -s comprobar -w @zmb/api -- https://entorno-qa-5.awakelab.world
+npm run -s comprobar -w @zmb/api -- https://entorno-qa-5.awakelab.world/bridge
 ```
 
 Recorre el dominio, la base de datos, la clave, Moodle, Zoho y los cursos, y dice qué falla. Con todo en ✔,

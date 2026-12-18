@@ -53,7 +53,7 @@ Si Zoho pide autorizar el dominio de la API, añádelo en *Seguridad → Dominio
 
 ## 5. Widget
 
-La URL de la API está en `apps/widget/.env.production` (ahora `https://entorno-qa-5.awakelab.world`).
+La URL de la API está en `apps/widget/.env.production` (ahora `https://entorno-qa-5.awakelab.world/bridge`).
 Si cambia el dominio: se edita ahí, se vuelve a empaquetar y se sube el zip nuevo al mismo widget.
 
 ```powershell

@@ -61,7 +61,7 @@ console.log(`\nComprobando ${url}\n`)
 // 1. ¿Llega y es la API?
 const h = await pedir('/health')
 if (h.red) fin(`No se puede conectar (${h.red}).`, 'El dominio no resuelve, el servidor está apagado o el certificado HTTPS no es válido.')
-if (h.estado >= 300 && h.estado < 400) fin(`Redirige a ${h.location}.`, 'El proxy está redirigiendo (¿http→https o a un login?). La API tiene que responder directamente en la raíz del dominio.')
+if (h.estado >= 300 && h.estado < 400) fin(`Redirige a ${h.location}.`, 'El proxy está redirigiendo (¿http→https o a un login?). La API tiene que responder directamente en la URL indicada (la raíz del dominio o la ruta del proxy, p. ej. /bridge).')
 if (h.html) fin('Responde una página web, no la API.', 'La API no está desplegada en este dominio o el proxy no apunta al contenedor (puerto 3030).')
 if (h.estado !== 200 || h.json?.ok !== true) fin(`/health responde HTTP ${h.estado}, se esperaba {"ok":true}.`, 'Mira los registros del contenedor.')
 ok('La API está desplegada y responde (/health)')

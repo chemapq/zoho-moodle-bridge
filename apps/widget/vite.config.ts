@@ -5,8 +5,10 @@ import { defineConfig, loadEnv } from 'vite'
 
 // El widget se sube a Zoho (hosting de Zoho): rutas relativas y un solo HTML.
 // En desarrollo, /api va a la API local con la clave de ../api/.env, que nunca llega al navegador.
-export default defineConfig(({ mode }) => {
-  const api = loadEnv(mode, path.resolve(import.meta.dirname, '../api'), '')
+export default defineConfig(({ command, mode }) => {
+  // Solo al servir en local: al compilar, el NODE_ENV=development de ../api/.env haría que Vite empaquetara
+  // React en modo desarrollo (más pesado, y StrictMode arrancaría el widget dos veces dentro de Zoho).
+  const api: Record<string, string> = command === 'serve' ? loadEnv(mode, path.resolve(import.meta.dirname, '../api'), '') : {}
   return {
     base: './',
     plugins: [react(), tailwindcss()],
