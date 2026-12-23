@@ -94,6 +94,9 @@ export class MoodleClient {
     'core_enrol_get_users_courses',
   ] as const;
 
+  /** Opcional: sin ella todo funciona, pero la nota final no llega a Zoho. */
+  static readonly FUNCION_NOTAS = 'gradereport_user_get_grade_items';
+
   async infoSitio() {
     return this.call<{ sitename: string; release: string; username: string; functions: { name: string }[] }>(
       'core_webservice_get_site_info',
@@ -156,5 +159,12 @@ export class MoodleClient {
   /** Cursos del usuario con progreso, finalización y último acceso (solo matrículas activas: las suspendidas no salen). */
   async cursosDeUsuario(userId: number): Promise<CursoDeUsuario[]> {
     return (await this.call<CursoDeUsuario[]>('core_enrol_get_users_courses', { userid: userId, returnusercount: 0 })) ?? [];
+  }
+
+  /** Nota total del curso, en la escala que tenga en Moodle; null si aún no hay. */
+  async notaFinal(userId: number, cursoId: number): Promise<number | null> {
+    type Notas = { usergrades?: { gradeitems?: { itemtype: string; graderaw?: number | null }[] }[] };
+    const r = await this.call<Notas>(MoodleClient.FUNCION_NOTAS, { courseid: cursoId, userid: userId });
+    return r?.usergrades?.[0]?.gradeitems?.find((g) => g.itemtype === 'course')?.graderaw ?? null;
   }
 }

@@ -16,6 +16,9 @@ Igual en el Moodle de pruebas (sanase-test) y en el real de Carlos V. Lo hace un
    | `enrol_manual_enrol_users` | Matricular |
    | `core_enrol_get_users_courses` | **Vuelta a Zoho**: progreso, finalización, último acceso y bajas |
 
+   Opcional, para la **nota final** en la ficha de Zoho: `gradereport_user_get_grade_items`, con las capacidades
+   `gradereport/user:view` y `moodle/grade:viewall` en el rol. Sin ella funciona todo lo demás.
+
    En sanase-test faltan `core_course_get_categories` y `core_enrol_get_users_courses`: sin ellas la app funciona,
    pero sin filtro de subcategorías ni progreso de vuelta.
 
@@ -25,6 +28,8 @@ Igual en el Moodle de pruebas (sanase-test) y en el real de Carlos V. Lo hace un
    `moodle/course:viewparticipants`. Añadirlo como usuario autorizado del servicio.
 5. *Servicios web → Administrar tokens* → token para ese usuario y servicio → `MOODLE_TOKEN`.
 6. Cada curso necesita la **matriculación manual** activa (viene por defecto).
+7. Para que un curso llegue a «Finalizado» en Zoho, necesita criterios: *Curso → Más → Finalización del curso*.
+   Sin ellos, Moodle nunca lo da por terminado.
 
 Comprobaciones de la app:
 

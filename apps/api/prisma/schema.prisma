@@ -65,7 +65,10 @@ model Matricula {
   progreso        Float?
   completado      Boolean         @default(false)
   ultimoAcceso    DateTime?
+  finalizado      DateTime?       /// cuándo se vio terminado el curso; se conserva tras una baja
+  nota            Float?          /// nota final del curso en Moodle
   sincronizado    DateTime?       /// última vez que se llevó el progreso a Zoho
+  ficha           DateTime?       /// última vez que se llevó a la ficha de la persona; vacío: pendiente
   loteId          String?
   lote            Lote?           @relation(fields: [loteId], references: [id])
   creada          DateTime        @default(now())

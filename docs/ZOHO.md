@@ -41,6 +41,25 @@ Con la búsqueda a Personas, cada ficha muestra su lista relacionada «Matrícul
 > **Pendiente de decidir:** si estas matrículas deben ir en el módulo existente `Matr_culas` («Informe Matrículas»).
 > Solo cambia el mapeo de campos de `registro-matriculas.ts`.
 
+### Resumen en la ficha de Personas
+
+Además del registro por matrícula, la app rellena estos campos de **Personas** (`apps/api/src/zoho/ficha-persona.ts`).
+Se detectan solos: si un campo no existe, se omite. En producción los creó Carlos V; en el sandbox, nosotros.
+
+| Etiqueta | Nombre de API | Qué pone la app |
+|---|---|---|
+| Curso Online | `Curso_Online` | Añade la edición del curso, «A1 14/09»: nivel y fecha del nombre en Moodle (o la fecha de inicio). No quita ninguna |
+| Estado formativo Moodle | `Estado_formativo_Moodle` | Del curso activo más reciente: Matriculado → En curso (ha entrado) → Finalizado. «Inscrito» no se usa |
+| Última unidad completada Moodle | `ltima_unidad_completada_Moodle` | Nivel del último curso terminado |
+| Nota final Moodle | `Nota_final_Moodle` | Nota total del último curso terminado, en la escala de Moodle |
+| Fecha de finalización Moodle | `Fecha_de_finalizaci_n_Moodle` | Día en que la sincronización (cada hora) lo ve terminado |
+
+- **Listas:** solo se escriben valores que ya sean una opción en Zoho. Para una edición nueva, hay que añadir antes su opción.
+- **Baja:** sin otro curso activo, el estado se vacía, o queda en «Finalizado» si terminó alguno. Unidad, nota y fecha no se borran.
+- **Finalizado, unidad, nota y fecha** necesitan que el curso tenga criterios de finalización en Moodle; la nota, además,
+  una función más en el servicio (`docs/MOODLE.md`).
+- Los Leads no tienen estos campos.
+
 ## 4. Conexión (la clave de la API, fuera del navegador)
 
 *Configuración → Espacio para desarrolladores → Conexiones → Crear conexión → Servicio personalizado*:

@@ -6,6 +6,7 @@ import { CursosService } from '../cursos/cursos.service.js';
 import type { Matricula } from '../generated/prisma/client.js';
 import { MoodleClient, MoodleError } from '../moodle/moodle.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FichaPersona } from '../zoho/ficha-persona.js';
 import { RegistroMatriculas, type DatosRegistro } from '../zoho/registro-matriculas.js';
 import { ZohoClient, ZohoError, type RegistroZoho } from '../zoho/zoho.client.js';
 import { conLimite } from './limite.js';
@@ -32,6 +33,7 @@ export class MatriculasService implements OnApplicationBootstrap {
     private readonly moodle: MoodleClient,
     private readonly zoho: ZohoClient,
     private readonly registro: RegistroMatriculas,
+    private readonly ficha: FichaPersona,
     config: ConfigService<Env, true>,
   ) {
     this.rolEstudiante = config.get('MOODLE_ROL_ESTUDIANTE', { infer: true });
@@ -83,7 +85,7 @@ export class MatriculasService implements OnApplicationBootstrap {
     const aSuspender = filas.filter((m) => m.estado === 'matriculado' && m.moodleUserId !== null);
 
     await this.moodle.suspender([...new Set(aSuspender.map((m) => m.moodleUserId!))], curso.moodleId, this.rolEstudiante);
-    await this.prisma.matricula.updateMany({ where: { id: { in: aSuspender.map((m) => m.id) } }, data: { estado: 'baja', error: null } });
+    await this.prisma.matricula.updateMany({ where: { id: { in: aSuspender.map((m) => m.id) } }, data: { estado: 'baja', error: null, ficha: null } });
     this.logger.log('Bajas en Moodle', { curso: curso.moodleId, personas: s.ids.length, suspendidas: aSuspender.length, solicitante: s.solicitante ?? null });
 
     // Reflejarlo en Zoho. Si falla, la baja ya está hecha: la sincronización lo vuelve a intentar.
@@ -96,6 +98,7 @@ export class MatriculasService implements OnApplicationBootstrap {
         await this.prisma.matricula.update({ where: { id: m.id }, data: { sincronizado: null } });
         this.logger.warn('Baja hecha en Moodle, pero no se pudo reflejar en Zoho (se reintentará)', { matricula: m.id, error: (e as Error).message });
       }
+      await this.ficha.actualizar(m.zohoModulo, m.zohoId);
     });
 
     const suspendidas = new Set(aSuspender.map((m) => m.zohoId));
@@ -281,7 +284,7 @@ export class MatriculasService implements OnApplicationBootstrap {
       const ahora = new Date();
       await this.prisma.matricula.update({
         where: { id: m.id },
-        data: { estado: 'matriculado', error: null, email, nombre: nombreCompleto, moodleUserId, usuarioCreado: creado, intentos: { increment: 1 } },
+        data: { estado: 'matriculado', error: null, email, nombre: nombreCompleto, moodleUserId, usuarioCreado: creado, ficha: null, intentos: { increment: 1 } },
       });
       this.logger.log('Matriculado en Moodle', { matricula: m.id, moodleUserId, curso: m.cursoMoodleId, creado });
 
@@ -291,26 +294,27 @@ export class MatriculasService implements OnApplicationBootstrap {
         if (m.zohoRegistroId) {
           await this.registro.actualizar(m.zohoRegistroId, this.datosRegistro({ ...m, moodleUserId, email }, curso.nombre, 'matriculado'));
           if (this.zoho.escribir) await this.prisma.matricula.update({ where: { id: m.id }, data: { sincronizado: ahora } });
-          return;
+        } else {
+          const zohoRegistroId = await this.registro.alta({
+            zohoModulo: m.zohoModulo,
+            zohoId: m.zohoId,
+            cursoMoodleId: m.cursoMoodleId,
+            cursoNombre: curso.nombre,
+            moodleUserId,
+            email,
+            usuarioCreado: creado,
+            estado: 'matriculado',
+            progreso: null,
+            completado: false,
+            ultimoAcceso: null,
+            fecha: ahora,
+          });
+          if (this.zoho.escribir) await this.prisma.matricula.update({ where: { id: m.id }, data: { zohoRegistroId, sincronizado: ahora } });
         }
-        const zohoRegistroId = await this.registro.alta({
-          zohoModulo: m.zohoModulo,
-          zohoId: m.zohoId,
-          cursoMoodleId: m.cursoMoodleId,
-          cursoNombre: curso.nombre,
-          moodleUserId,
-          email,
-          usuarioCreado: creado,
-          estado: 'matriculado',
-          progreso: null,
-          completado: false,
-          ultimoAcceso: null,
-          fecha: ahora,
-        });
-        if (this.zoho.escribir) await this.prisma.matricula.update({ where: { id: m.id }, data: { zohoRegistroId, sincronizado: ahora } });
       } catch (e) {
         this.logger.warn('Matriculado, pero no se pudo reflejar en Zoho (se reintentará)', { matricula: m.id, error: (e as Error).message });
       }
+      await this.ficha.actualizar(m.zohoModulo, m.zohoId);
     } catch (e) {
       await this.fallo(m, e);
     }

@@ -21,6 +21,7 @@ export class ZohoClient {
   readonly escribir: boolean;
   private token: { valor: string; caduca: number } | null = null;
   private renovando: Promise<string> | null = null;
+  private readonly camposLeidos = new Map<string, { campos: Map<string, Set<string> | null>; caduca: number }>();
   /** Solo tests: sustituye fetch. */
   fetchImpl: typeof fetch = (...a) => fetch(...a);
 
@@ -93,6 +94,19 @@ export class ZohoClient {
       if (e instanceof ZohoError && /: 40[04] /.test(e.message)) return false;
       throw e;
     }
+  }
+
+  /** Campos de un módulo (nombre de API) y, en las listas, sus opciones. Se recuerdan 10 minutos. */
+  async campos(modulo: string): Promise<Map<string, Set<string> | null>> {
+    const previo = this.camposLeidos.get(modulo);
+    if (previo && previo.caduca > Date.now()) return previo.campos;
+    type Campo = { api_name: string; data_type: string; pick_list_values?: { actual_value: string }[] };
+    const j = await this.crm<{ fields?: Campo[] }>('GET', `settings/fields?module=${encodeURIComponent(modulo)}`);
+    const campos = new Map(
+      (j?.fields ?? []).map((c) => [c.api_name, c.data_type.endsWith('picklist') ? new Set((c.pick_list_values ?? []).map((v) => v.actual_value)) : null]),
+    );
+    this.camposLeidos.set(modulo, { campos, caduca: Date.now() + 600_000 });
+    return campos;
   }
 
   /** Registros por id (hasta 100 por llamada). */

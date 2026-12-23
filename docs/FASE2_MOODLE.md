@@ -38,7 +38,7 @@ Antes de usar una, hay que **añadir sus capacidades al rol `Integración Zoho`*
 ## Ideas para la fase 2
 
 - **Grupos:** al matricular, meter al alumno en el grupo de Moodle que corresponda a su grupo de Zoho (`Grupos`).
-- **Notas:** llevar la nota final a Zoho junto con el progreso, en la sincronización horaria.
+- ~~**Notas:** llevar la nota final a Zoho~~ **Hecho** en la app; falta añadir la función en Moodle.
 - **Ediciones de cursos:** duplicar un curso plantilla para una nueva edición y ofrecerlo en Zoho.
 - **Datos del usuario:** cuando cambie el email o el nombre en Zoho, actualizarlo en Moodle; suspender al dar de baja.
 - **Profesores:** asignar el rol de profesor o tutor desde Zoho (módulo `Profesores`).
@@ -55,6 +55,9 @@ Antes de usar una, hay que **añadir sus capacidades al rol `Integración Zoho`*
   notas, progreso y grupos, y volver a matricular reactiva la misma matrícula y el mismo registro de Zoho
   (estado «Baja» ↔ «Matriculado»). `core_enrol_get_users_courses` no lista las suspendidas, así que la
   sincronización también las ve como baja. Solo afecta a matrículas hechas desde Zoho.
+
+- **Resumen en la ficha de Personas:** curso online, estado formativo, última unidad, nota final y fecha de
+  finalización (`docs/ZOHO.md`). La nota necesita añadir `gradereport_user_get_grade_items` al servicio (`docs/MOODLE.md`).
 
 ## No incluida en el servicio
 

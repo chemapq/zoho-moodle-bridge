@@ -85,8 +85,10 @@ ok('La clave es válida')
 
 // 4. Moodle, Zoho y cursos
 const { moodle: m, zoho: z, cursos: c } = e.json
-if (m.ok) ok(`Moodle: ${m.sitio} (${m.url}), usuario ${m.usuario}, las 7 funciones están`)
-else mal(`Moodle (${m.url}): ${m.error}`, /token|accessexception/i.test(m.error) ? 'Revisa MOODLE_TOKEN y que el servicio externo tenga las funciones (docs/MOODLE.md).' : undefined)
+if (m.ok) {
+  ok(`Moodle: ${m.sitio} (${m.url}), usuario ${m.usuario}, las 7 funciones están`)
+  if (m.notas === false) console.log('    ! Falta gradereport_user_get_grade_items en el servicio: la nota final no llegará a Zoho (docs/MOODLE.md)')
+} else mal(`Moodle (${m.url}): ${m.error}`, /token|accessexception/i.test(m.error) ? 'Revisa MOODLE_TOKEN y que el servicio externo tenga las funciones (docs/MOODLE.md).' : undefined)
 
 if (z.ok) {
   ok(`Zoho: ${z.organizacion} · ${z.tipo || 'tipo desconocido'} (${z.api}) · módulo ${z.modulo ?? 'ninguno, solo notas'}`)

@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Matricula } from '../generated/prisma/client.js';
 import { MoodleClient, MoodleError, type CursoDeUsuario } from '../moodle/moodle.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FichaPersona } from '../zoho/ficha-persona.js';
 import { RegistroMatriculas, type DatosRegistro } from '../zoho/registro-matriculas.js';
 import { ZohoClient } from '../zoho/zoho.client.js';
 
@@ -14,12 +15,14 @@ import { ZohoClient } from '../zoho/zoho.client.js';
 export class SyncService {
   private readonly logger = new Logger(SyncService.name);
   private enMarcha = false;
+  private sinNotas = false;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly moodle: MoodleClient,
     private readonly zoho: ZohoClient,
     private readonly registro: RegistroMatriculas,
+    private readonly ficha: FichaPersona,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR)
@@ -30,6 +33,7 @@ export class SyncService {
   async sincronizar() {
     if (this.enMarcha) return { omitida: true };
     this.enMarcha = true;
+    this.sinNotas = false;
     try {
       const activas = await this.prisma.matricula.findMany({
         where: { estado: { in: ['matriculado', 'baja'] }, moodleUserId: { not: null } },
@@ -55,10 +59,23 @@ export class SyncService {
           enZoho += r.zoho ? 1 : 0;
         }
       }
-      this.logger.log('Sincronización Moodle → Zoho', { matriculas: activas.length, cambios, enZoho });
-      return { matriculas: activas.length, cambios, enZoho };
+      const fichas = await this.ficha.pendientes();
+      this.logger.log('Sincronización Moodle → Zoho', { matriculas: activas.length, cambios, enZoho, fichas });
+      return { matriculas: activas.length, cambios, enZoho, fichas };
     } finally {
       this.enMarcha = false;
+    }
+  }
+
+  /** Nota final de un curso terminado. Si no se puede leer, no se pierde la que hubiera. */
+  private async nota(m: Matricula): Promise<number | null> {
+    if (this.sinNotas) return m.nota;
+    try {
+      return (await this.moodle.notaFinal(m.moodleUserId!, m.cursoMoodleId)) ?? m.nota;
+    } catch (e) {
+      if (e instanceof MoodleError && e.codigo === 'accessexception') this.sinNotas = true; // no repetirlo con cada persona
+      this.logger.warn('No se pudo leer la nota final en Moodle (docs/MOODLE.md)', { matricula: m.id, error: (e as Error).message });
+      return m.nota;
     }
   }
 
@@ -74,7 +91,11 @@ export class SyncService {
       nuevo.progreso !== m.progreso ||
       nuevo.completado !== m.completado ||
       (nuevo.ultimoAcceso?.getTime() ?? null) !== (m.ultimoAcceso?.getTime() ?? null);
-    if (cambio) await this.prisma.matricula.update({ where: { id: m.id }, data: nuevo });
+    // Fecha en que se ve terminado (como mucho, una hora después). Nota y fecha se conservan tras una baja.
+    const finalizado = m.finalizado ?? (nuevo.completado ? new Date() : null);
+    const nota = nuevo.completado ? await this.nota(m) : m.nota;
+    if (cambio || nota !== m.nota || finalizado !== m.finalizado)
+      await this.prisma.matricula.update({ where: { id: m.id }, data: { ...nuevo, finalizado, nota, ficha: null } });
 
     // A Zoho si cambió algo o si aún no se reflejó (falló al matricular o se escribió con ZOHO_ESCRIBIR=false).
     if (!this.zoho.escribir || (!cambio && m.sincronizado)) return { cambio, zoho: false };

@@ -42,6 +42,7 @@ export class EstadoController {
         version: info.release,
         usuario: info.username,
         faltan,
+        notas: tiene.has(MoodleClient.FUNCION_NOTAS),
         ...(faltan.length ? { error: `Al servicio externo de Moodle le faltan funciones: ${faltan.join(', ')}` } : {}),
       };
     } catch (e) {

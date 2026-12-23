@@ -5,6 +5,7 @@ import { baseDePrueba } from '../../test/base-de-prueba.js';
 import { CursosService } from '../cursos/cursos.service.js';
 import { MoodleError } from '../moodle/moodle.client.js';
 import { SyncService } from '../sync/sync.service.js';
+import { FichaPersona } from '../zoho/ficha-persona.js';
 import { RegistroMatriculas } from '../zoho/registro-matriculas.js';
 import { MatriculasService } from './matriculas.service.js';
 
@@ -24,6 +25,7 @@ async function montar() {
     matricular: vi.fn().mockResolvedValue(undefined),
     suspender: vi.fn().mockResolvedValue(undefined),
     cursosDeUsuario: vi.fn().mockResolvedValue([]),
+    notaFinal: vi.fn().mockResolvedValue(null),
   };
   const zoho = {
     escribir: true,
@@ -31,12 +33,14 @@ async function montar() {
     crear: vi.fn().mockResolvedValue('5550001'),
     actualizar: vi.fn().mockResolvedValue(undefined),
     nota: vi.fn().mockResolvedValue(undefined),
+    campos: vi.fn().mockResolvedValue(new Map()), // sin campos de Moodle en la ficha: ver ficha-persona.spec.ts
   };
   const cursos = new CursosService(prisma as any, moodle as any, config);
   await cursos.refrescar();
   const registro = new RegistroMatriculas(zoho as any, config);
-  const servicio = new MatriculasService(prisma as any, cursos, moodle as any, zoho as any, registro, config);
-  const sync = new SyncService(prisma as any, moodle as any, zoho as any, registro);
+  const ficha = new FichaPersona(prisma as any, zoho as any);
+  const servicio = new MatriculasService(prisma as any, cursos, moodle as any, zoho as any, registro, ficha, config);
+  const sync = new SyncService(prisma as any, moodle as any, zoho as any, registro, ficha);
   const matricular = async (ids = [ANA.id]) => {
     const r = await servicio.solicitar({ modulo: 'Contacts', ids, cursoId: 42, solicitante: 'yo' });
     await servicio.esperar();
