@@ -119,6 +119,21 @@ Al crearlo: nombre «Matricular en Moodle», tipo **Botón**, alojamiento **Zoho
 - «Matricular en Moodle» · posición **Vista de lista / acción masiva** · misma acción (recibe los seleccionados, hasta 200).
 - Perfiles: solo los que deban matricular.
 
+### Botón «Matricular automáticamente» (por edición del curso online)
+
+*Personas → Botones → Crear botón*: «Matricular automáticamente» · posición **Vista de lista → menú de utilidades**
+(junto a «Más», no pide seleccionar a nadie) · acción **Abrir un widget** → el mismo del paso 5. Solo en Personas.
+Al abrirse sin seleccionados, el widget muestra las ediciones (`GET /api/ediciones`).
+
+- **Alumnos de una edición:** los que tienen la etiqueta `#cursoonline 18/01 A1#` en Observaciones o esa edición en
+  «Curso Online». La lista de ediciones son las opciones de ese campo.
+- **Curso de Moodle:** se propone si solo hay uno con ese nivel y fecha; si no, se elige.
+- **Etiquetas por revisar:** sin nivel o fecha, de una edición que no existe, mal escritas o con «??». El widget dice cuántas
+  hay y cuáles. Si se entiende la edición, la persona sale en su lista sin marcar.
+- No se pueden marcar quienes no tienen email o ya están matriculados en ese curso desde Zoho. Los profesores salen sin marcar.
+- Zoho tarda alrededor de un minuto en encontrar una etiqueta recién escrita («Actualizar»).
+- El informe de Carlos V descarta algunos tipos de presupuesto; aquí no se miran los presupuestos (pendiente de confirmar).
+
 ## 7. Probar en el sandbox
 
 Antes, `npm run -s comprobar -w @zmb/api` tiene que salir todo en ✔ (ver README, Despliegue).

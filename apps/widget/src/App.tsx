@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { MatriculasActuales } from '@/componentes/MatriculasActuales'
+import { MatriculaPorEdicion } from '@/componentes/MatriculaPorEdicion'
 import { RolPersonas } from '@/componentes/RolPersonas'
 import { SelectorCurso } from '@/componentes/SelectorCurso'
 import { TablaBajas } from '@/componentes/TablaBajas'
@@ -161,7 +162,11 @@ export default function App() {
       </Centro>
     )
 
-  if (ctx.ids.length === 0)
+  // Abierto sin seleccionar a nadie (botón «Matricular automáticamente» de Personas): por edición del curso.
+  if (ctx.ids.length === 0 && ctx.modulo === 'Contacts' && !solicitud)
+    return <MatriculaPorEdicion usuario={ctx.usuario} onSolicitud={setSolicitud} />
+
+  if (ctx.ids.length === 0 && !solicitud)
     return (
       <Centro>
         <p className="text-sm text-muted-foreground">Selecciona al menos una persona en la lista y vuelve a pulsar el botón.</p>
@@ -177,7 +182,7 @@ export default function App() {
         <GraduationCap className="size-5 text-primary" />
         <h1 className="text-base font-semibold">Matricular en Moodle</h1>
         <span className="ml-auto text-sm text-muted-foreground">
-          {personas(ctx.ids.length)} · {NOMBRE_MODULO[ctx.modulo]}
+          {personas(solicitud?.total ?? ctx.ids.length)} · {NOMBRE_MODULO[ctx.modulo]}
         </span>
       </header>
 

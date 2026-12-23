@@ -121,6 +121,19 @@ export class ZohoClient {
     return salida;
   }
 
+  /** Busca registros por palabra (en todos sus campos) o por criterio. Hasta 2000, el máximo de Zoho. */
+  async buscar(modulo: string, por: { word: string } | { criteria: string }, campos: string[]): Promise<RegistroZoho[]> {
+    const salida: RegistroZoho[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const q = new URLSearchParams({ ...por, fields: campos.join(','), per_page: '200', page: String(page) });
+      const j = await this.crm<{ data?: RegistroZoho[]; info?: { more_records?: boolean } }>('GET', `${modulo}/search?${q}`);
+      salida.push(...(j?.data ?? []));
+      if (!j?.info?.more_records) return salida;
+    }
+    this.logger.warn('Búsqueda en Zoho cortada: hay más de 2000 resultados', { modulo });
+    return salida;
+  }
+
   private comprobar(j: { data?: { status: string; code: string; message: string; details?: { id?: string } }[] } | null, que: string) {
     const d = j?.data?.[0];
     if (!d || d.status !== 'success') throw new ZohoError(`${que}: ${d?.code ?? 'sin respuesta'} ${d?.message ?? ''}`.trim());

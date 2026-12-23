@@ -51,3 +51,21 @@ export type ResultadoBaja = {
   bajas: number
   personas: { zohoId: string; nombre: string | null; email: string | null; baja: boolean; motivo: string | null }[]
 }
+
+/** Por qué hay que revisar una etiqueta «#cursoonline…» de Observaciones. */
+export type Motivo = 'sin_edicion' | 'edicion_desconocida' | 'mal_escrita' | 'dudosa'
+
+export type PersonaEdicion = {
+  zohoId: string
+  nombre: string | null
+  email: string | null
+  profesor: boolean
+  etiqueta: boolean
+  campo: boolean
+  revisar: Motivo | null
+  nota: string | null
+  matriculadoEn: number[]
+}
+export type Edicion = { edicion: string; cursosSugeridos: number[]; personas: PersonaEdicion[] }
+export type AvisoEtiqueta = { zohoId: string; nombre: string | null; email: string | null; texto: string; motivo: Motivo; edicion: string | null }
+export type Ediciones = { ediciones: Edicion[]; avisos: AvisoEtiqueta[] }

@@ -152,3 +152,8 @@ export function cerrar(recargar: boolean) {
   if (recargar) window.ZOHO.CRM.UI.Popup.closeReload()
   else window.ZOHO.CRM.UI.Popup.close()
 }
+
+/** Abre la ficha de una Persona en otra pestaña de Zoho. Fuera de Zoho no hace nada. */
+export function abrirFicha(zohoId: string) {
+  if (enZoho()) void window.ZOHO.CRM.UI.Record.open({ Entity: 'Contacts', RecordID: zohoId, Target: '_blank' })
+}
