@@ -31,3 +31,10 @@
 8. **Consentimiento comercial** -> Hoy el evaluador solo pide aceptar que se compartan los datos «para recibir orientación y servicios», y eso no se envía a Zoho como consentimiento comercial. Para añadir la casilla, necesitamos el texto aprobado por vuestra asesoría. Una propuesta: «Acepto recibir información comercial de Carlos V Education por email, teléfono o WhatsApp. Puedo retirar mi consentimiento en cualquier momento». Iría sin marcar y sería opcional.
 
 9. **Menores de 14 años** -> Se enviarán los datos de quienes entren con el enlace de su grupo. Antes de abrirlo, ¿nos confirmáis que el consentimiento que recogen los colegios incluye la grabación de voz, la corrección con IA y guardar las grabaciones durante un curso?
+
+10. **Alumnos de cada curso online** -> Estamos probando un botón en Personas, «Matricular automáticamente», para inscribir de una vez a todos los alumnos de una edición, por ejemplo A1 18/01. La lista sale de la etiqueta de Observaciones (`#cursoonline 18/01 A1#`) y del campo «Curso Online», y se revisa antes de confirmar.
+   - Algunas etiquetas llevan «TER» detrás, por ejemplo `#cursoonline 14/09 A1# TER`. ¿Qué significa? ¿Hay que matricular a esos alumnos?
+   - Vuestros informes descartan los presupuestos de Actividades, Alojamiento y Servicios Administrativos ELE. ¿Tenemos que descartarlos también? Hoy el botón no mira los presupuestos.
+   - Si un alumno cancela, ¿cómo lo marcáis en Zoho? ¿Quitáis la etiqueta? Si ya estaba matriculado, ¿hay que darle de baja en Moodle?
+   - ¿Podéis corregir las etiquetas mal escritas o incompletas? Hoy hay unas 10, por ejemplo `#cursoonline` sin nivel ni fecha. El botón muestra cuáles son.
+   - En el A1 18/01 hay 2 alumnos sin email, y sin él no se les puede matricular. ¿Podéis completarlo?

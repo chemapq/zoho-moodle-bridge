@@ -17,7 +17,12 @@ export default defineConfig(({ command }) => {
     base: './',
     plugins: [react(), tailwindcss()],
     resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
-    build: { outDir: 'dist/app', emptyOutDir: true },
+    build: {
+      outDir: 'dist/app',
+      emptyOutDir: true,
+      // Dos páginas con el mismo código: la de personas seleccionadas y la de ediciones (src/lib/zoho.ts).
+      rollupOptions: { input: ['index.html', 'ediciones.html'].map((f) => path.resolve(import.meta.dirname, f)) },
+    },
     server: {
       port: 5173,
       proxy: {

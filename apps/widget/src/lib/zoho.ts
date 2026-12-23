@@ -26,6 +26,10 @@ export const AVISO = {
   generico: 'No se ha podido completar la operación. Inténtalo de nuevo y, si sigue fallando, avisa al equipo técnico.',
 }
 
+// ediciones.html es el botón «Matricular automáticamente»: siempre por edición. Desde el menú de utilidades de la
+// lista llegan las personas de la vista aunque no se seleccione a nadie, así que lo que mande Zoho no se tiene en cuenta.
+const porEdicion = location.pathname.endsWith('/ediciones.html')
+
 export class ErrorApi extends Error {
   readonly estado: number
   constructor(mensaje: string, estado: number, detalle?: unknown) {
@@ -51,6 +55,7 @@ export function iniciar(): Promise<Contexto> {
 
 async function arrancar(): Promise<Contexto> {
   if (!enZoho()) {
+    if (porEdicion) return { modulo: 'Contacts', ids: [], usuario: 'desarrollo', enZoho: false }
     const p = new URLSearchParams(location.search)
     const modulo = p.get('modulo') === 'Leads' ? 'Leads' : 'Contacts'
     return { modulo, ids: (p.get('ids') ?? '').split(',').filter(Boolean), usuario: 'desarrollo', enZoho: false }
@@ -59,8 +64,8 @@ async function arrancar(): Promise<Contexto> {
   const carga = new Promise<any>((resolve) => Z.embeddedApp.on('PageLoad', resolve))
   await Z.embeddedApp.init()
   const datos = await conLimite(carga, 10_000, 'Zoho no ha enviado los registros seleccionados. Ábrelo desde el botón «Matricular en Moodle».')
-  const ids = ([] as unknown[]).concat(datos?.EntityId ?? []).map(String)
-  const modulo: Modulo = datos?.Entity === 'Leads' ? 'Leads' : 'Contacts'
+  const ids = porEdicion ? [] : ([] as unknown[]).concat(datos?.EntityId ?? []).map(String)
+  const modulo: Modulo = !porEdicion && datos?.Entity === 'Leads' ? 'Leads' : 'Contacts'
   // La ventana emergente de Zoho es pequeña por defecto: se agranda para la lista de cursos.
   try {
     await Z.CRM.UI.Resize({ width: '860', height: '640' })

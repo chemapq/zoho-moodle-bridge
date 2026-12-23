@@ -122,8 +122,12 @@ Al crearlo: nombre «Matricular en Moodle», tipo **Botón**, alojamiento **Zoho
 ### Botón «Matricular automáticamente» (por edición del curso online)
 
 *Personas → Botones → Crear botón*: «Matricular automáticamente» · posición **Vista de lista → menú de utilidades**
-(junto a «Más», no pide seleccionar a nadie) · acción **Abrir un widget** → el mismo del paso 5. Solo en Personas.
-Al abrirse sin seleccionados, el widget muestra las ediciones (`GET /api/ediciones`).
+(junto a «Más», no pide seleccionar a nadie) · acción **Abrir un widget** → «Matricular automáticamente». Solo en Personas.
+
+Es **otro widget**, con su propia página: *Widgets → Crear*, tipo **Botón**, alojamiento **Externo**, URL
+**`https://entorno-qa-5.awakelab.world/bridge/widget/ediciones.html`**. Esa página muestra siempre las ediciones
+(`GET /api/ediciones`). No vale el del paso 5: en el sandbox, abierto desde este botón, recibió a todas las personas de la
+lista (26) y propuso matricularlas.
 
 - **Alumnos de una edición:** los que tienen la etiqueta `#cursoonline 18/01 A1#` en Observaciones o esa edición en
   «Curso Online». La lista de ediciones son las opciones de ese campo.
