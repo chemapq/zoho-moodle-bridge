@@ -24,7 +24,11 @@
    - ¿Quién lo hace y para cuándo? Hacedlo primero en el sandbox y avisadnos: nosotros haremos que el evaluador rellene los dos campos, y lo probamos juntos antes de pasarlo a producción.
    - Si Zoho les pone otro nombre de API, decidnos cuál.
 
-6. **Enlace del test en Presupuestos** -> El campo «Enlace de evaluador» aún no existe en Presupuestos del sandbox. La función y los pasos están preparados. ¿Lo creáis vosotros o nos dais permiso para crearlo? ¿Preferís un botón, que se rellene solo al aceptar el presupuesto, o las dos cosas? Si es al aceptarlo, ¿qué fase cuenta como «aceptado»: Confirmed o Closed Won?
+6. **Enlace del test en Presupuestos** -> Le enviamos a Davide un correo con los pasos para crear el campo «Enlace de evaluador» y lo que lo rellena. El 23/12 el campo aún no estaba en el sandbox.
+   - ¿Lo ha podido mirar? ¿Para cuándo estará en el sandbox?
+   - ¿Se rellenará con un botón, solo al aceptar el presupuesto, o de las dos formas?
+   - Si es al aceptarlo, ¿qué fase cuenta como «aceptado»: Confirmed o Closed Won?
+   - Cuando esté, avisadnos y lo probamos juntos con un presupuesto de prueba.
 
 7. **Paso de Lead a Persona** -> ¿Seguirá siendo manual? Los resultados del test no se ven en la Persona hasta marcar «Alumno». Os proponemos una regla en Zoho que lo marque sola cuando se convierta un Lead que tenga un test.
 
