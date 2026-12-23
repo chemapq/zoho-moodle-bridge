@@ -88,6 +88,7 @@ const { moodle: m, zoho: z, cursos: c } = e.json
 if (m.ok) {
   ok(`Moodle: ${m.sitio} (${m.url}), usuario ${m.usuario}, las 7 funciones están`)
   if (m.notas === false) console.log('    ! Falta gradereport_user_get_grade_items en el servicio: la nota final no llegará a Zoho (docs/MOODLE.md)')
+  if (z.unidades && m.unidades === false) console.log('    ! Zoho espera la última unidad completada, pero faltan sus dos funciones en el servicio de Moodle (docs/MOODLE.md)')
 } else mal(`Moodle (${m.url}): ${m.error}`, /token|accessexception/i.test(m.error) ? 'Revisa MOODLE_TOKEN y que el servicio externo tenga las funciones (docs/MOODLE.md).' : undefined)
 
 if (z.ok) {

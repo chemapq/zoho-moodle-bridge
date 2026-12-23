@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Matricula } from '../generated/prisma/client.js';
-import { MoodleClient, MoodleError, type CursoDeUsuario } from '../moodle/moodle.client.js';
+import { MoodleClient, MoodleError, ultimaUnidad, type CursoDeUsuario, type SeccionMoodle } from '../moodle/moodle.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FichaPersona } from '../zoho/ficha-persona.js';
 import { RegistroMatriculas, type DatosRegistro } from '../zoho/registro-matriculas.js';
@@ -16,6 +16,9 @@ export class SyncService {
   private readonly logger = new Logger(SyncService.name);
   private enMarcha = false;
   private sinNotas = false;
+  private sinProgreso = false;
+  private conUnidades = false;
+  private readonly secciones = new Map<number, SeccionMoodle[]>(); // por curso, en cada sincronización
 
   constructor(
     private readonly prisma: PrismaService,
@@ -34,7 +37,13 @@ export class SyncService {
     if (this.enMarcha) return { omitida: true };
     this.enMarcha = true;
     this.sinNotas = false;
+    this.sinProgreso = false;
+    this.secciones.clear();
     try {
+      this.conUnidades = await this.ficha.conUnidades().catch((e: Error) => {
+        this.logger.warn('No se pudieron leer los campos de Personas en Zoho: esta vez no se miran las unidades', { error: e.message });
+        return false;
+      });
       const activas = await this.prisma.matricula.findMany({
         where: { estado: { in: ['matriculado', 'baja'] }, moodleUserId: { not: null } },
       });
@@ -51,6 +60,11 @@ export class SyncService {
             break;
           }
           throw e;
+        }
+        // null (no false): Moodle no deja ver la finalización de los alumnos. No da error, así que se avisa aquí.
+        if (!this.sinProgreso && cursos.some((c) => c.completed === null)) {
+          this.sinProgreso = true;
+          this.logger.warn('Moodle no da el progreso ni la finalización: falta report/completion:view en el rol o el curso no tiene seguimiento (docs/MOODLE.md)');
         }
         const porCurso = new Map(cursos.map((c) => [c.id, c]));
         for (const m of ms) {
@@ -79,6 +93,20 @@ export class SyncService {
     }
   }
 
+  /** Última unidad completada, si Zoho la espera. Si no se puede leer o no hay ninguna, no se pierde la que hubiera. */
+  private async unidad(m: Matricula, c: CursoDeUsuario | undefined): Promise<string | null> {
+    if (!this.conUnidades || m.zohoModulo !== 'Contacts' || !c?.progress) return m.unidad;
+    try {
+      let secciones = this.secciones.get(m.cursoMoodleId);
+      if (!secciones) this.secciones.set(m.cursoMoodleId, (secciones = await this.moodle.secciones(m.cursoMoodleId)));
+      return ultimaUnidad(secciones, await this.moodle.actividades(m.moodleUserId!, m.cursoMoodleId)) ?? m.unidad;
+    } catch (e) {
+      if (e instanceof MoodleError && e.codigo === 'accessexception') this.conUnidades = false; // no repetirlo con cada persona
+      this.logger.warn('No se pudieron leer las unidades en Moodle (docs/MOODLE.md)', { matricula: m.id, error: (e as Error).message });
+      return m.unidad;
+    }
+  }
+
   private async actualizar(m: Matricula, c: CursoDeUsuario | undefined) {
     const nuevo = {
       estado: c ? ('matriculado' as const) : ('baja' as const),
@@ -94,8 +122,9 @@ export class SyncService {
     // Fecha en que se ve terminado (como mucho, una hora después). Nota y fecha se conservan tras una baja.
     const finalizado = m.finalizado ?? (nuevo.completado ? new Date() : null);
     const nota = nuevo.completado ? await this.nota(m) : m.nota;
-    if (cambio || nota !== m.nota || finalizado !== m.finalizado)
-      await this.prisma.matricula.update({ where: { id: m.id }, data: { ...nuevo, finalizado, nota, ficha: null } });
+    const unidad = await this.unidad(m, c);
+    if (cambio || nota !== m.nota || unidad !== m.unidad || finalizado !== m.finalizado)
+      await this.prisma.matricula.update({ where: { id: m.id }, data: { ...nuevo, finalizado, nota, unidad, ficha: null } });
 
     // A Zoho si cambió algo o si aún no se reflejó (falló al matricular o se escribió con ZOHO_ESCRIBIR=false).
     if (!this.zoho.escribir || (!cambio && m.sincronizado)) return { cambio, zoho: false };
@@ -106,6 +135,7 @@ export class SyncService {
       cursoNombre: (await this.prisma.curso.findUnique({ where: { moodleId: m.cursoMoodleId } }))?.nombre ?? `Curso ${m.cursoMoodleId}`,
       moodleUserId: m.moodleUserId!,
       email: m.email ?? '',
+      rol: m.rol,
       usuarioCreado: m.usuarioCreado,
       ...nuevo,
       fecha: m.creada,

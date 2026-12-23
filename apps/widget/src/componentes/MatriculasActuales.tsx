@@ -1,5 +1,5 @@
 import type { MatriculaPersona } from '@/lib/tipos'
-import { EstadoBadge } from './estado'
+import { EstadoBadge, RolBadge } from './estado'
 
 /** En la ficha de una persona: sus cursos de Moodle gestionados desde Zoho. */
 export function MatriculasActuales({ filas }: { filas: MatriculaPersona[] }) {
@@ -13,6 +13,7 @@ export function MatriculasActuales({ filas }: { filas: MatriculaPersona[] }) {
             <span className="truncate">{m.curso.nombre ?? `Curso ${m.curso.id}`}</span>
             <span className="flex shrink-0 items-center gap-2">
               {m.progreso !== null && <span className="text-xs text-muted-foreground">{Math.round(m.progreso)} %</span>}
+              <RolBadge rol={m.rol} />
               <EstadoBadge estado={m.estado} completado={m.completado} />
             </span>
           </li>

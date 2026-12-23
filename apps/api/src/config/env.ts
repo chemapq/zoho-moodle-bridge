@@ -22,6 +22,8 @@ export const envSchema = z.object({
   MOODLE_TOKEN: z.string().min(1),
   /** id del rol «Estudiante» en Moodle (5 en una instalación estándar). */
   MOODLE_ROL_ESTUDIANTE: z.coerce.number().int().positive().default(5),
+  /** id del rol «Profesor» en Moodle (3 en una instalación estándar; 4 es «Profesor sin permiso de edición»). */
+  MOODLE_ROL_PROFESOR: z.coerce.number().int().positive().default(3),
   /** Método de autenticación de los usuarios que crea la app. */
   MOODLE_AUTH: z.string().min(1).default('manual'),
   /** Si se indica, solo se ofrecen cursos de estas categorías (ids separados por comas, incluye subcategorías). */

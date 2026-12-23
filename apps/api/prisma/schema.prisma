@@ -37,6 +37,12 @@ enum EstadoMatricula {
   baja        /// ya no aparece matriculado en Moodle
 }
 
+/// Con qué rol se inscribe en el curso.
+enum RolMoodle {
+  estudiante
+  profesor
+}
+
 /// Un lote es una petición de matrícula desde Zoho: una persona (botón de la ficha) o varias (vista de lista).
 model Lote {
   id            String      @id @default(uuid())
@@ -54,6 +60,7 @@ model Matricula {
   zohoModulo      String          /// Contacts | Leads
   zohoId          String
   cursoMoodleId   Int
+  rol             RolMoodle       @default(estudiante) /// con moodleUserId, el que ya tiene en el curso de Moodle
   estado          EstadoMatricula @default(pendiente)
   intentos        Int             @default(0)
   error           String?
@@ -67,6 +74,7 @@ model Matricula {
   ultimoAcceso    DateTime?
   finalizado      DateTime?       /// cuándo se vio terminado el curso; se conserva tras una baja
   nota            Float?          /// nota final del curso en Moodle
+  unidad          String?         /// última unidad (tema del curso) completada en Moodle
   sincronizado    DateTime?       /// última vez que se llevó el progreso a Zoho
   ficha           DateTime?       /// última vez que se llevó a la ficha de la persona; vacío: pendiente
   loteId          String?

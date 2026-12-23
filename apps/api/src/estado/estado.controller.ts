@@ -4,6 +4,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Env } from '../config/env.js';
 import { CursosService } from '../cursos/cursos.service.js';
 import { MoodleClient } from '../moodle/moodle.client.js';
+import { FichaPersona } from '../zoho/ficha-persona.js';
 import { ZohoClient } from '../zoho/zoho.client.js';
 
 type Parte = { ok: boolean; error?: string; [k: string]: unknown };
@@ -19,6 +20,7 @@ export class EstadoController {
   constructor(
     private readonly moodle: MoodleClient,
     private readonly zoho: ZohoClient,
+    private readonly ficha: FichaPersona,
     private readonly cursos: CursosService,
     private readonly config: ConfigService<Env, true>,
   ) {}
@@ -43,6 +45,7 @@ export class EstadoController {
         usuario: info.username,
         faltan,
         notas: tiene.has(MoodleClient.FUNCION_NOTAS),
+        unidades: MoodleClient.FUNCIONES_UNIDADES.every((f) => tiene.has(f)),
         ...(faltan.length ? { error: `Al servicio externo de Moodle le faltan funciones: ${faltan.join(', ')}` } : {}),
       };
     } catch (e) {
@@ -62,6 +65,7 @@ export class EstadoController {
         organizacion: org.nombre,
         tipo: org.tipo,
         dominio: org.dominio,
+        unidades: await this.ficha.conUnidades().catch(() => false),
         ...(existe ? {} : { error: `En este Zoho no existe el módulo ${modulo} (ZOHO_MODULO_MATRICULAS)` }),
       };
     } catch (e) {

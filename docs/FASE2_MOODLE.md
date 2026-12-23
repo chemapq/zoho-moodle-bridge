@@ -41,7 +41,8 @@ Antes de usar una, hay que **añadir sus capacidades al rol `Integración Zoho`*
 - ~~**Notas:** llevar la nota final a Zoho~~ **Hecho** en la app; falta añadir la función en Moodle.
 - **Ediciones de cursos:** duplicar un curso plantilla para una nueva edición y ofrecerlo en Zoho.
 - **Datos del usuario:** cuando cambie el email o el nombre en Zoho, actualizarlo en Moodle; suspender al dar de baja.
-- **Profesores:** asignar el rol de profesor o tutor desde Zoho (módulo `Profesores`).
+- ~~**Profesores:** asignar el rol de profesor desde Zoho~~ **Hecho** con la casilla «Profesor» de Personas.
+  Permiso para asignar el rol comprobado en el Moodle real (23/12/2026).
 - **Calendario:** crear en Moodle las fechas clave del programa (inicio, exámenes).
 - ~~**Widget con alojamiento externo**~~ **Hecho:** la API sirve el widget en `/widget/` (`src/widget/widget.ts`,
   con la cabecera `frame-ancestors` de los dominios de Zoho) y lo compila junto a ella (`postbuild`). El widget

@@ -34,6 +34,7 @@ Los **nombres de API** deben quedar exactamente así (la app escribe en ellos; e
 | Progreso | Porcentaje | `Progreso` |
 | Último acceso | Fecha/hora | `Ultimo_acceso` |
 | Fecha matrícula | Fecha | `Fecha_matricula` |
+| Rol Moodle (opcional) | Lista: Estudiante, Profesor | `Rol_Moodle` |
 
 Con la búsqueda a Personas, cada ficha muestra su lista relacionada «Matrículas Moodle».
 `ZOHO_MODULO_MATRICULAS=Matriculas_Moodle` (el nombre de API del módulo).
@@ -50,7 +51,7 @@ Se detectan solos: si un campo no existe, se omite. En producción los creó Car
 |---|---|---|
 | Curso Online | `Curso_Online` | Añade la edición del curso, «A1 14/09»: nivel y fecha del nombre en Moodle (o la fecha de inicio). No quita ninguna |
 | Estado formativo Moodle | `Estado_formativo_Moodle` | Del curso activo más reciente: Matriculado → En curso (ha entrado) → Finalizado. «Inscrito» no se usa |
-| Última unidad completada Moodle | `ltima_unidad_completada_Moodle` | Nivel del último curso terminado |
+| Última unidad completada Moodle | `ltima_unidad_completada_Moodle` | Lista A1/A2 (hoy): nivel del último curso terminado. Campo de texto: última unidad completada, «A1 · Unidad 3» |
 | Nota final Moodle | `Nota_final_Moodle` | Nota total del último curso terminado, en la escala de Moodle |
 | Fecha de finalización Moodle | `Fecha_de_finalizaci_n_Moodle` | Día en que la sincronización (cada hora) lo ve terminado |
 
@@ -59,6 +60,25 @@ Se detectan solos: si un campo no existe, se omite. En producción los creó Car
 - **Finalizado, unidad, nota y fecha** necesitan que el curso tenga criterios de finalización en Moodle; la nota, además,
   una función más en el servicio (`docs/MOODLE.md`).
 - Los Leads no tienen estos campos.
+
+**Pasar a unidades completadas** (pendiente de que Carlos V lo confirme). La app ya lo hace; se activa sola cuando se den las tres cosas:
+
+1. En Zoho, «Última unidad completada Moodle» es un campo de **texto de una línea** con el mismo nombre de API,
+   `ltima_unidad_completada_Moodle`. Si al recrearlo cambia, hay que ajustarlo en `CAMPO` (`ficha-persona.ts`).
+2. En Moodle, el servicio tiene las dos funciones de unidades (`docs/MOODLE.md`).
+3. En cada curso, una unidad = un tema, y sus actividades tienen seguimiento de finalización. Un tema cuenta como completado
+   cuando lo están todas; si hay varios, sale el más avanzado. No cuentan la sección general, los temas ocultos ni los que no tienen seguimiento.
+
+### Profesores
+
+La casilla **Profesor** de Personas (`Profesor`, sección «Tipo de persona») decide el rol que propone el widget; quien matricula
+puede cambiarlo persona a persona. Los Leads no tienen esa casilla: se proponen como alumnos.
+
+- **Ojo:** en producción la tienen marcada unas 15.500 personas (12/2026), y la mayoría son docentes externos, no de Carlos V.
+  Unas 500 tienen también «Alumno»: el widget pide comprobar su rol.
+- Las matrículas de profesor no cambian el resumen de la ficha (estado formativo, curso online…): es de lo que estudia.
+- Tras una baja solo se puede volver con el mismo rol: Moodle sumaría los dos. Para cambiarlo, a mano en Moodle.
+- El módulo `Profesores` no se usa: el usuario de la API no tiene permiso para leerlo.
 
 ## 4. Conexión (la clave de la API, fuera del navegador)
 
@@ -109,5 +129,7 @@ y en Zoho el registro en «Matrículas Moodle». Luego varias desde la lista. `P
 
 1. Sandbox → **Desplegar cambios**: módulo, campos, widget y botones.
 2. En producción, crear de nuevo la **conexión** y conectarla con la clave (las credenciales no se despliegan).
-3. En la app: `ZOHO_API_URL=https://www.zohoapis.eu`, `MOODLE_URL`/`MOODLE_TOKEN` del Moodle real, y reiniciar.
+3. En la app: `ZOHO_API_URL=https://www.zohoapis.eu`, `MOODLE_URL`/`MOODLE_TOKEN` del Moodle real,
+   `MOODLE_CATEGORIAS=21` («Curso 2026/2027»; en QA es 22, las plantillas), y reiniciar.
    `npm run -s comprobar -w @zmb/api` confirma que Zoho es `production` y que el módulo existe allí.
+4. Los perfiles de Zoho que matriculan tienen que ver el botón y el módulo «Matrículas Moodle» (en el sandbox faltaba y daba «Permiso denegado»).

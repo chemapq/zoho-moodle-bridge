@@ -26,7 +26,9 @@ export type CursoMoodle = {
 
 export type CategoriaMoodle = { id: number; name: string; parent: number; path: string };
 export type UsuarioMoodle = { id: number; username: string; email?: string; firstname: string; lastname: string; suspended?: boolean };
-export type CursoDeUsuario = { id: number; progress?: number | null; completed?: boolean; lastaccess?: number | null };
+export type SeccionMoodle = { section: number; name: string; visible?: number; modules: { id: number }[] };
+export type ActividadCompletada = { cmid: number; state: number };
+export type CursoDeUsuario = { id: number; progress?: number | null; completed?: boolean | null; lastaccess?: number | null };
 
 /** Convierte objetos y listas a la notación de Moodle: users[0][email]=… */
 export function aplanar(prefijo: string, valor: unknown, salida: URLSearchParams) {
@@ -43,6 +45,20 @@ export function aplanar(prefijo: string, valor: unknown, salida: URLSearchParams
  */
 export function usuarioMoodle(email: string) {
   return email.trim().toLowerCase().replace(/[^a-z0-9._@-]/g, '-');
+}
+
+/**
+ * Última unidad completada: el tema más avanzado del curso con todas sus actividades con seguimiento completadas.
+ * No cuentan la sección general (0), los temas ocultos ni los que no tienen actividades con seguimiento.
+ */
+export function ultimaUnidad(secciones: SeccionMoodle[], actividades: ActividadCompletada[]): string | null {
+  const estado = new Map(actividades.map((a) => [a.cmid, a.state]));
+  const completa = (s: SeccionMoodle) => {
+    const estados = s.modules.map((m) => estado.get(m.id)).filter((e) => e !== undefined);
+    return estados.length > 0 && estados.every((e) => e === 1 || e === 2); // 1 completada, 2 aprobada, 3 suspendida
+  };
+  const hechas = secciones.filter((s) => s.section > 0 && s.visible !== 0 && completa(s)).sort((a, b) => b.section - a.section);
+  return hechas[0]?.name.trim() || null;
 }
 
 /** Cliente de los servicios web REST de Moodle (usuario técnico con token). */
@@ -78,6 +94,7 @@ export class MoodleClient {
       let msg = `${funcion}: ${e.message ?? codigo}`;
       if (codigo === 'accessexception' || codigo === 'invalidtoken')
         msg += ' (revisa en Moodle que la función esté en el servicio externo y que el token sea válido)';
+      if (codigo === 'wsusercannotassign') msg += ' (el usuario técnico no puede asignar ese rol: docs/MOODLE.md)';
       throw new MoodleError(msg, codigo);
     }
     return datos as T;
@@ -96,6 +113,9 @@ export class MoodleClient {
 
   /** Opcional: sin ella todo funciona, pero la nota final no llega a Zoho. */
   static readonly FUNCION_NOTAS = 'gradereport_user_get_grade_items';
+
+  /** Opcionales: solo hacen falta si «Última unidad completada» es un campo de texto en Zoho (docs/ZOHO.md). */
+  static readonly FUNCIONES_UNIDADES = ['core_course_get_contents', 'core_completion_get_activities_completion_status'] as const;
 
   async infoSitio() {
     return this.call<{ sitename: string; release: string; username: string; functions: { name: string }[] }>(
@@ -159,6 +179,17 @@ export class MoodleClient {
   /** Cursos del usuario con progreso, finalización y último acceso (solo matrículas activas: las suspendidas no salen). */
   async cursosDeUsuario(userId: number): Promise<CursoDeUsuario[]> {
     return (await this.call<CursoDeUsuario[]>('core_enrol_get_users_courses', { userid: userId, returnusercount: 0 })) ?? [];
+  }
+
+  /** Temas de un curso con sus actividades. */
+  async secciones(cursoId: number): Promise<SeccionMoodle[]> {
+    return (await this.call<SeccionMoodle[]>('core_course_get_contents', { courseid: cursoId })) ?? [];
+  }
+
+  /** Actividades con seguimiento de un curso y cómo las lleva el alumno. */
+  async actividades(userId: number, cursoId: number): Promise<ActividadCompletada[]> {
+    const r = await this.call<{ statuses?: ActividadCompletada[] }>('core_completion_get_activities_completion_status', { courseid: cursoId, userid: userId });
+    return r?.statuses ?? [];
   }
 
   /** Nota total del curso, en la escala que tenga en Moodle; null si aún no hay. */

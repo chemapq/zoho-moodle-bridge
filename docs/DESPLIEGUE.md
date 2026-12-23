@@ -57,7 +57,7 @@ Los valores secretos los pasa quien gestiona las integraciones, por un canal seg
 | `API_KEYS` | la clave de la conexión `moodle_bridge` de Zoho (secreta) |
 | `MOODLE_URL`, `MOODLE_TOKEN` | `https://carlosv.awakelab.world` y el token del usuario `zoho-integracion` (secreto) |
 | `MOODLE_CATEGORIAS` | `22` en pruebas, `21` en producción |
-| `MOODLE_ROL_ESTUDIANTE`, `MOODLE_AUTH` | `5`, `manual` |
+| `MOODLE_ROL_ESTUDIANTE`, `MOODLE_ROL_PROFESOR`, `MOODLE_AUTH` | `5`, `3`, `manual` |
 | `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` | del Self Client de Zoho (secretos) |
 | `ZOHO_ACCOUNTS_URL` | `https://accounts.zoho.eu` |
 | `ZOHO_API_URL` | `https://sandbox.zohoapis.eu` en pruebas, `https://www.zohoapis.eu` en producción |

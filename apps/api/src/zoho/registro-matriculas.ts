@@ -11,6 +11,7 @@ export type DatosRegistro = {
   cursoNombre: string;
   moodleUserId: number;
   email: string;
+  rol: 'estudiante' | 'profesor';
   usuarioCreado: boolean;
   estado: 'matriculado' | 'baja';
   progreso: number | null;
@@ -51,11 +52,19 @@ export class RegistroMatriculas {
     };
   }
 
+  /** El rol, si el módulo tiene la lista «Rol Moodle» (docs/ZOHO.md). Si no se puede saber, se registra sin él. */
+  private async campoRol(modulo: string, d: DatosRegistro): Promise<Record<string, unknown>> {
+    const valor = d.rol === 'profesor' ? 'Profesor' : 'Estudiante';
+    const campos = await this.zoho.campos(modulo).catch(() => null);
+    return campos?.get('Rol_Moodle')?.has(valor) ? { Rol_Moodle: valor } : {};
+  }
+
   /** Primera vez: crea el registro (o la nota). Devuelve el id del registro creado, si lo hay. */
   async alta(d: DatosRegistro): Promise<string | null> {
-    if (this.modulo) return this.zoho.crear(this.modulo, this.campos(d));
+    if (this.modulo) return this.zoho.crear(this.modulo, { ...this.campos(d), ...(await this.campoRol(this.modulo, d)) });
     const accion = d.usuarioCreado ? 'Usuario creado en Moodle y matriculado' : 'Usuario de Moodle existente, matriculado';
-    await this.zoho.nota(d.zohoModulo, d.zohoId, 'Matrícula en Moodle', `${accion} en «${d.cursoNombre}». Usuario: ${d.email} (id ${d.moodleUserId}).`);
+    const como = d.rol === 'profesor' ? ' como profesor' : '';
+    await this.zoho.nota(d.zohoModulo, d.zohoId, 'Matrícula en Moodle', `${accion}${como} en «${d.cursoNombre}». Usuario: ${d.email} (id ${d.moodleUserId}).`);
     return null;
   }
 

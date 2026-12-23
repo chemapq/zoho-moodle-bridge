@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { vi } from 'vitest';
-import { aplanar, MoodleClient, MoodleError, usuarioMoodle } from './moodle.client.js';
+import { aplanar, MoodleClient, MoodleError, ultimaUnidad, usuarioMoodle } from './moodle.client.js';
 
 const config = { get: (k: string) => ({ MOODLE_URL: 'https://moodle.test', MOODLE_TOKEN: 't0k' })[k] } as unknown as ConfigService<any, true>;
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
@@ -50,6 +50,15 @@ describe('MoodleClient', () => {
     const e = await moodle.infoSitio().catch((e: unknown) => e);
     expect(e).toBeInstanceOf(MoodleError);
     expect(e).toMatchObject({ codigo: 'accessexception', reintentable: false });
+  });
+
+  it('la última unidad es el tema más avanzado con todas sus actividades con seguimiento hechas', () => {
+    const s = (section: number, ids: number[], extra = {}) => ({ section, name: `Unidad ${section}`, modules: ids.map((id) => ({ id })), ...extra });
+    const temas = [s(0, [1]), s(1, [2, 3]), s(2, [4, 5]), s(3, [6]), s(4, [7], { visible: 0 }), s(5, [99])];
+    const est = (o: Record<number, number>) => Object.entries(o).map(([cmid, state]) => ({ cmid: +cmid, state }));
+    expect(ultimaUnidad(temas, est({ 1: 1, 2: 1, 3: 0, 4: 0 }))).toBeNull(); // la general no cuenta
+    expect(ultimaUnidad(temas, est({ 1: 1, 2: 1, 3: 2, 4: 1, 5: 0, 6: 0, 7: 1 }))).toBe('Unidad 1'); // la 4 está oculta; la 5, sin seguimiento
+    expect(ultimaUnidad(temas, est({ 2: 1, 4: 1, 6: 3 }))).toBe('Unidad 2'); // 3 y 5 no tienen seguimiento; suspendida no cuenta
   });
 
   it('un fallo de red o un 5xx es reintentable', async () => {

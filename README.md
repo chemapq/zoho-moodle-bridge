@@ -27,7 +27,10 @@ Zoho CRM ── botón ──▶ widget (React, alojado en Zoho)
 2. El widget lista los cursos de Moodle (copia local que se refresca cada 10 min) y envía `POST /api/matriculas`.
 3. La API crea un **lote** y responde al momento (202). En segundo plano, por cada persona: lee nombre y email
    de Zoho, busca el usuario en Moodle por email (o lo crea: Moodle le envía la contraseña), lo matricula como
-   estudiante y crea el registro en Zoho. Repetir no duplica nada.
+   estudiante o como profesor y crea el registro en Zoho. Repetir no duplica nada.
+
+   **Profesores:** el widget propone inscribir como profesor a quien tiene marcada la casilla «Profesor» en Personas,
+   lo avisa antes de matricular y deja cambiar el rol de cada uno (`docs/ZOHO.md`).
 4. El widget consulta `GET /api/lotes/:id` hasta que termina y muestra el resultado por persona.
 5. **Dar de baja** (pestaña del mismo widget): `POST /api/bajas` suspende la matrícula en Moodle (conserva notas
    y progreso; volver a matricular la reactiva) y pone «Baja» en el registro de Zoho. Solo afecta a matrículas
@@ -47,8 +50,9 @@ Todas las rutas `/api/*` piden la cabecera `x-api-key`. Contrato completo en `/d
 | `GET /api/cursos?q=&categoria=&ocultos=` | Cursos ofrecidos (visibles por defecto) |
 | `GET /api/categorias` | Categorías con número de cursos |
 | `POST /api/cursos/refrescar` | Releer los cursos de Moodle ahora |
-| `POST /api/matriculas` | `{ modulo: "Contacts"\|"Leads", ids: [...], cursoId, solicitante? }` → 202 `{ lote }` |
-| `POST /api/bajas` | Mismo cuerpo → 200 con el resultado por persona: suspende la matrícula en Moodle y marca «Baja» en Zoho |
+| `POST /api/personas` | `{ modulo, ids }` → nombre, email y casillas «Profesor» y «Alumno» de cada persona en Zoho |
+| `POST /api/matriculas` | `{ modulo: "Contacts"\|"Leads", ids: [...], cursoId, profesores?: [ids], solicitante? }` → 202 `{ lote }`. Sin `profesores`, todos como estudiantes |
+| `POST /api/bajas` | `{ modulo, ids, cursoId, solicitante? }` → 200 con el resultado por persona: suspende la matrícula en Moodle y marca «Baja» en Zoho |
 | `GET /api/lotes/:id` | Estado del lote y de cada persona |
 | `GET /api/personas/:modulo/:id/matriculas` | Matrículas de una persona |
 | `POST /api/sincronizar` | Sincronización Moodle → Zoho ahora |

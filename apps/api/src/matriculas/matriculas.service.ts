@@ -3,18 +3,23 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Env } from '../config/env.js';
 import { CursosService } from '../cursos/cursos.service.js';
-import type { Matricula } from '../generated/prisma/client.js';
+import type { Matricula, RolMoodle } from '../generated/prisma/client.js';
 import { MoodleClient, MoodleError } from '../moodle/moodle.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FichaPersona } from '../zoho/ficha-persona.js';
 import { RegistroMatriculas, type DatosRegistro } from '../zoho/registro-matriculas.js';
 import { ZohoClient, ZohoError, type RegistroZoho } from '../zoho/zoho.client.js';
 import { conLimite } from './limite.js';
-import type { Solicitud } from './matriculas.schemas.js';
+import type { Personas, Solicitud, SolicitudMatricula } from './matriculas.schemas.js';
 
 const MAX_INTENTOS = 3;
 const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const datosPersona = (r: RegistroZoho) => ({
+  nombre: texto(r.Full_Name) || [texto(r.First_Name), texto(r.Last_Name)].filter(Boolean).join(' ') || null,
+  email: texto(r.Email).toLowerCase() || null,
+});
 
 /** Error que no se arregla reintentando (falta el email, usuario suspendido…). */
 class Rechazo extends Error {}
@@ -22,7 +27,8 @@ class Rechazo extends Error {}
 @Injectable()
 export class MatriculasService implements OnApplicationBootstrap {
   private readonly logger = new Logger(MatriculasService.name);
-  private readonly rolEstudiante: number;
+  /** id en Moodle de cada rol. */
+  private readonly roles: Record<RolMoodle, number>;
   private readonly authMoodle: string;
   private enMarcha: Promise<void> | null = null;
   private otraVuelta = false;
@@ -36,7 +42,10 @@ export class MatriculasService implements OnApplicationBootstrap {
     private readonly ficha: FichaPersona,
     config: ConfigService<Env, true>,
   ) {
-    this.rolEstudiante = config.get('MOODLE_ROL_ESTUDIANTE', { infer: true });
+    this.roles = {
+      estudiante: config.get('MOODLE_ROL_ESTUDIANTE', { infer: true }),
+      profesor: config.get('MOODLE_ROL_PROFESOR', { infer: true }),
+    };
     this.authMoodle = config.get('MOODLE_AUTH', { infer: true });
   }
 
@@ -46,13 +55,25 @@ export class MatriculasService implements OnApplicationBootstrap {
     this.despertar();
   }
 
+  /** Nombre y email de las personas seleccionadas y sus casillas «Profesor» y «Alumno» (los Leads no las tienen). */
+  async personas({ modulo, ids }: Personas) {
+    const marcas = modulo === 'Contacts' ? ['Profesor', 'Alumno'] : [];
+    const porId = new Map((await this.zoho.registros(modulo, ids, ['First_Name', 'Last_Name', 'Email', 'Full_Name', ...marcas])).map((r) => [String(r.id), r]));
+    return ids.map((zohoId) => {
+      const r = porId.get(zohoId);
+      return { zohoId, ...(r ? datosPersona(r) : { nombre: null, email: null }), profesor: r?.Profesor === true, alumno: r?.Alumno === true };
+    });
+  }
+
   /** Crea el lote y deja cada persona en la cola. Responde enseguida; el trabajo sigue en segundo plano. */
-  async solicitar(s: Solicitud) {
+  async solicitar(s: SolicitudMatricula) {
+    const profesores = new Set(s.profesores);
     const curso = await this.cursos.obtener(s.cursoId);
     const lote = await this.prisma.lote.create({
       data: { cursoMoodleId: curso.moodleId, cursoNombre: curso.nombre, solicitante: s.solicitante ?? null },
     });
     let yaMatriculados = 0;
+    let enCola = 0;
     for (const zohoId of s.ids) {
       const clave = { zohoModulo: s.modulo, zohoId, cursoMoodleId: curso.moodleId };
       const previa = await this.prisma.matricula.findUnique({ where: { zohoModulo_zohoId_cursoMoodleId: clave } });
@@ -60,15 +81,26 @@ export class MatriculasService implements OnApplicationBootstrap {
         yaMatriculados++;
         continue;
       }
+      const rol: RolMoodle = profesores.has(zohoId) ? 'profesor' : 'estudiante';
+      // Al suspender, Moodle conserva el rol, y volver a matricular con otro lo añade sin quitar el anterior:
+      // un antiguo profesor seguiría siéndolo. El cambio de rol se hace a mano en Moodle.
+      if (previa && previa.moodleUserId !== null && previa.rol !== rol) {
+        await this.prisma.matricula.update({
+          where: { id: previa.id },
+          data: { estado: 'error', error: `Ya estuvo en este curso como ${previa.rol}: matricúlalo con ese rol o cámbialo en Moodle`, loteId: lote.id },
+        });
+        continue;
+      }
+      enCola++;
       // Nueva, o una que falló o se dio de baja: se vuelve a intentar.
       await this.prisma.matricula.upsert({
         where: { zohoModulo_zohoId_cursoMoodleId: clave },
-        create: { ...clave, loteId: lote.id },
-        update: { estado: 'pendiente', intentos: 0, error: null, loteId: lote.id },
+        create: { ...clave, rol, loteId: lote.id },
+        update: { rol, estado: 'pendiente', intentos: 0, error: null, loteId: lote.id },
       });
     }
-    if (yaMatriculados === s.ids.length) await this.prisma.lote.update({ where: { id: lote.id }, data: { terminado: new Date() } });
-    this.logger.log('Lote de matrículas', { lote: lote.id, curso: curso.moodleId, personas: s.ids.length, yaMatriculados });
+    if (enCola === 0) await this.prisma.lote.update({ where: { id: lote.id }, data: { terminado: new Date() } });
+    this.logger.log('Lote de matrículas', { lote: lote.id, curso: curso.moodleId, personas: s.ids.length, profesores: profesores.size, yaMatriculados });
     this.despertar();
     return { lote: lote.id, curso: { id: curso.moodleId, nombre: curso.nombre }, total: s.ids.length, yaMatriculados };
   }
@@ -76,7 +108,7 @@ export class MatriculasService implements OnApplicationBootstrap {
   /**
    * Da de baja a una o varias personas de un curso: suspende su matrícula en Moodle (se conservan notas y
    * progreso; volver a matricular la reactiva) y lo refleja en Zoho. Solo afecta a matrículas hechas desde Zoho.
-   * Responde al terminar: es una sola llamada a Moodle.
+   * Responde al terminar: es una sola llamada a Moodle por rol.
    */
   async darDeBaja(s: Solicitud) {
     const curso = await this.cursos.obtener(s.cursoId);
@@ -84,8 +116,11 @@ export class MatriculasService implements OnApplicationBootstrap {
     const porId = new Map(filas.map((m) => [m.zohoId, m]));
     const aSuspender = filas.filter((m) => m.estado === 'matriculado' && m.moodleUserId !== null);
 
-    await this.moodle.suspender([...new Set(aSuspender.map((m) => m.moodleUserId!))], curso.moodleId, this.rolEstudiante);
-    await this.prisma.matricula.updateMany({ where: { id: { in: aSuspender.map((m) => m.id) } }, data: { estado: 'baja', error: null, ficha: null } });
+    // Cada uno con su rol: Moodle asigna el rol que recibe también al suspender.
+    for (const [rol, ms] of Map.groupBy(aSuspender, (m) => m.rol)) {
+      await this.moodle.suspender([...new Set(ms.map((m) => m.moodleUserId!))], curso.moodleId, this.roles[rol]);
+      await this.prisma.matricula.updateMany({ where: { id: { in: ms.map((m) => m.id) } }, data: { estado: 'baja', error: null, ficha: null } });
+    }
     this.logger.log('Bajas en Moodle', { curso: curso.moodleId, personas: s.ids.length, suspendidas: aSuspender.length, solicitante: s.solicitante ?? null });
 
     // Reflejarlo en Zoho. Si falla, la baja ya está hecha: la sincronización lo vuelve a intentar.
@@ -128,10 +163,7 @@ export class MatriculasService implements OnApplicationBootstrap {
     const faltan = ids.filter((id) => !mapa.has(id));
     if (faltan.length === 0) return mapa;
     try {
-      for (const r of await this.zoho.registros(modulo, faltan, ['First_Name', 'Last_Name', 'Email', 'Full_Name'])) {
-        const nombre = texto(r.Full_Name) || [texto(r.First_Name), texto(r.Last_Name)].filter(Boolean).join(' ') || null;
-        mapa.set(String(r.id), { nombre, email: texto(r.Email).toLowerCase() || null });
-      }
+      for (const r of await this.zoho.registros(modulo, faltan, ['First_Name', 'Last_Name', 'Email', 'Full_Name'])) mapa.set(String(r.id), datosPersona(r));
     } catch (e) {
       this.logger.warn('No se pudieron leer los nombres en Zoho para el resultado de la baja', { error: (e as Error).message });
     }
@@ -147,6 +179,7 @@ export class MatriculasService implements OnApplicationBootstrap {
       cursoNombre,
       moodleUserId: m.moodleUserId!,
       email: m.email ?? '',
+      rol: m.rol,
       usuarioCreado: m.usuarioCreado,
       estado,
       progreso: m.progreso,
@@ -188,6 +221,7 @@ export class MatriculasService implements OnApplicationBootstrap {
       zohoId: m.zohoId,
       nombre: m.nombre,
       email: m.email,
+      rol: m.rol,
       estado: m.estado,
       error: m.error,
       usuarioCreado: m.usuarioCreado,
@@ -279,14 +313,14 @@ export class MatriculasService implements OnApplicationBootstrap {
       if (usuario?.suspended) throw new Rechazo(`El usuario de Moodle ${usuario.id} está suspendido`);
       const creado = !usuario;
       const moodleUserId = usuario?.id ?? (await this.moodle.crearUsuario({ email, nombre: nombre || '-', apellidos: apellidos || '-', auth: this.authMoodle }));
-      await this.moodle.matricular(moodleUserId, m.cursoMoodleId, this.rolEstudiante);
+      await this.moodle.matricular(moodleUserId, m.cursoMoodleId, this.roles[m.rol]);
 
       const ahora = new Date();
       await this.prisma.matricula.update({
         where: { id: m.id },
         data: { estado: 'matriculado', error: null, email, nombre: nombreCompleto, moodleUserId, usuarioCreado: creado, ficha: null, intentos: { increment: 1 } },
       });
-      this.logger.log('Matriculado en Moodle', { matricula: m.id, moodleUserId, curso: m.cursoMoodleId, creado });
+      this.logger.log('Matriculado en Moodle', { matricula: m.id, moodleUserId, curso: m.cursoMoodleId, rol: m.rol, creado });
 
       // Reflejarlo en Zoho. Si falla, la matrícula ya está hecha: la sincronización lo reintenta.
       try {
@@ -302,6 +336,7 @@ export class MatriculasService implements OnApplicationBootstrap {
             cursoNombre: curso.nombre,
             moodleUserId,
             email,
+            rol: m.rol,
             usuarioCreado: creado,
             estado: 'matriculado',
             progreso: null,

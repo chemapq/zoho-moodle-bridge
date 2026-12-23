@@ -13,10 +13,16 @@ export type Categoria = { id: number; nombre: string | null; cursos: number }
 
 export type Estado = 'pendiente' | 'en_curso' | 'matriculado' | 'error' | 'baja'
 
+export type Rol = 'estudiante' | 'profesor'
+
+/** Persona seleccionada en Zoho, con sus casillas «Profesor» y «Alumno». */
+export type Seleccionada = { zohoId: string; nombre: string | null; email: string | null; profesor: boolean; alumno: boolean }
+
 export type Persona = {
   zohoId: string
   nombre: string | null
   email: string | null
+  rol: Rol
   estado: Estado
   error: string | null
   usuarioCreado: boolean

@@ -1,14 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CheckCircle2, GraduationCap, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { MatriculasActuales } from '@/componentes/MatriculasActuales'
+import { RolPersonas } from '@/componentes/RolPersonas'
 import { SelectorCurso } from '@/componentes/SelectorCurso'
 import { TablaBajas } from '@/componentes/TablaBajas'
 import { TablaPersonas } from '@/componentes/TablaPersonas'
-import type { Curso, Lote, MatriculaPersona, ResultadoBaja, Solicitud } from '@/lib/tipos'
+import type { Curso, Lote, MatriculaPersona, ResultadoBaja, Rol, Seleccionada, Solicitud } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { api, AVISO, cerrar, ErrorApi, iniciar, type Contexto } from '@/lib/zoho'
 
@@ -31,6 +32,9 @@ export default function App() {
   const [lote, setLote] = useState<Lote | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [actuales, setActuales] = useState<MatriculaPersona[]>([])
+  const [seleccion, setSeleccion] = useState<Seleccionada[] | null>(null)
+  const [errorSeleccion, setErrorSeleccion] = useState<string | null>(null)
+  const [profesores, setProfesores] = useState<Set<string>>(new Set())
   const [accion, setAccion] = useState<Accion>('matricular')
   const [confirmando, setConfirmando] = useState(false)
   const [bajas, setBajas] = useState<ResultadoBaja | null>(null)
@@ -43,6 +47,28 @@ export default function App() {
         setError('No se ha podido abrir desde Zoho. Cierra esta ventana y vuelve a pulsar el botón «Matricular en Moodle».')
       })
   }, [])
+
+  // Quiénes son y con qué rol se propone inscribirlos: profesor si tienen esa casilla en Zoho.
+  const leerSeleccion = useCallback(() => {
+    if (!ctx?.ids.length) return
+    setErrorSeleccion(null)
+    api<Seleccionada[]>('POST', '/api/personas', { modulo: ctx.modulo, ids: ctx.ids })
+      .then((ps) => {
+        setSeleccion(ps)
+        setProfesores(new Set(ps.filter((p) => p.profesor).map((p) => p.zohoId)))
+      })
+      .catch((e: unknown) => setErrorSeleccion(legible(e)))
+  }, [ctx])
+  useEffect(leerSeleccion, [leerSeleccion])
+
+  function cambiarRol(zohoId: string, rol: Rol) {
+    setProfesores((previos) => {
+      const s = new Set(previos)
+      if (rol === 'profesor') s.add(zohoId)
+      else s.delete(zohoId)
+      return s
+    })
+  }
 
   // Una sola persona (botón de la ficha): sus matrículas actuales.
   useEffect(() => {
@@ -96,6 +122,7 @@ export default function App() {
           modulo: ctx.modulo,
           ids: ctx.ids,
           cursoId: curso.id,
+          profesores: [...profesores],
           ...(ctx.usuario ? { solicitante: ctx.usuario } : {}),
         }),
       )
@@ -204,6 +231,9 @@ export default function App() {
             ))}
           </div>
           <MatriculasActuales filas={actuales} />
+          {accion === 'matricular' && (
+            <RolPersonas personas={seleccion} profesores={profesores} onCambiar={cambiarRol} error={errorSeleccion} onReintentar={leerSeleccion} />
+          )}
           <SelectorCurso elegido={curso} onElegir={setCurso} bloqueo={bloqueo} />
           {confirmando && curso && (
             <Alert>
@@ -223,9 +253,10 @@ export default function App() {
                 <Button variant="outline" onClick={() => cerrar(false)}>
                   Cancelar
                 </Button>
-                <Button disabled={!curso || enviando} onClick={matricular}>
+                <Button disabled={!curso || !seleccion || enviando} onClick={matricular}>
                   {enviando && <Loader2 className="animate-spin" />}
                   Matricular {personas(ctx.ids.length)}
+                  {profesores.size > 0 && (ctx.ids.length === 1 ? ' como profesor' : ` (${profesores.size} como profesor)`)}
                 </Button>
               </>
             ) : confirmando ? (
@@ -260,7 +291,7 @@ export default function App() {
               <p className="flex items-center gap-2 text-sm">
                 <CheckCircle2 className="size-4 text-primary" />
                 Terminado: {lote.resumen.matriculados} matriculadas, {lote.resumen.errores} con error
-                {solicitud.yaMatriculados > 0 && ` (${solicitud.yaMatriculados} ya lo estaban)`}.
+                {solicitud.yaMatriculados > 0 && ` (${solicitud.yaMatriculados} ya lo estaban: conservan su rol)`}.
               </p>
             ) : (
               <>

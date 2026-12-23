@@ -1,16 +1,23 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { MatriculasService } from './matriculas.service.js';
-import { personaParams, solicitudSchema, type Solicitud } from './matriculas.schemas.js';
+import { matriculaSchema, personaParams, personasSchema, solicitudSchema, type Personas, type Solicitud, type SolicitudMatricula } from './matriculas.schemas.js';
 
 @Controller('api')
 export class MatriculasController {
   constructor(private readonly matriculas: MatriculasService) {}
 
-  /** Matricula una o varias personas de Zoho en un curso. 202: se procesa en segundo plano; consultar el lote. */
+  /** Quiénes son y si están marcados como profesor en Zoho: con qué rol propone inscribirlos el widget. */
+  @Post('personas')
+  @HttpCode(200)
+  personas(@Body({ schema: personasSchema }) body: Personas) {
+    return this.matriculas.personas(body);
+  }
+
+  /** Matricula una o varias personas de Zoho en un curso, como estudiantes o como profesores. 202: se procesa en segundo plano; consultar el lote. */
   @Post('matriculas')
   @HttpCode(202)
-  solicitar(@Body({ schema: solicitudSchema }) body: Solicitud) {
+  solicitar(@Body({ schema: matriculaSchema }) body: SolicitudMatricula) {
     return this.matriculas.solicitar(body);
   }
 
